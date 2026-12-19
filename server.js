@@ -89,6 +89,8 @@ const LLM_ENV = {
   modelQuick: env('LLM_MODEL_QUICK') || env('LLM_MODEL'),
   modelComplex: env('LLM_MODEL_COMPLEX') || env('LLM_MODEL'),
 };
+// Komentar SSE berkala supaya proxy (misalnya proxy HTTPS di depan server) tidak menutup aliran yang sedang diam.
+const HEARTBEAT_MS = parseInt(env('LLM_HEARTBEAT_MS'), 10) > 0 ? parseInt(env('LLM_HEARTBEAT_MS'), 10) : 15000;
 const MAX_TOKENS = parseInt(env('LLM_MAX_TOKENS'), 10) > 0 ? parseInt(env('LLM_MAX_TOKENS'), 10) : 8192;
 const MAX_TOKENS_PARAM = env('LLM_MAX_TOKENS_PARAM') || 'max_tokens';
 const PASAL_TOKEN = env('PASAL_TOKEN');
@@ -448,6 +450,11 @@ async function handleLlm(req, res, body) {
   const emit = (obj) => {
     if (!res.writableEnded && !res.destroyed) res.write(`data: ${JSON.stringify(obj)}\n\n`);
   };
+  const ping = () => {
+    if (!res.writableEnded && !res.destroyed) res.write(': ping\n\n');
+  };
+  ping(); // kirim header dan sebaris komentar segera
+  const heartbeat = setInterval(ping, HEARTBEAT_MS);
 
   let truncated = false;
   try {
@@ -495,6 +502,7 @@ async function handleLlm(req, res, body) {
       e instanceof ApiError ? e : new ApiError(502, 'upstream', 'Aliran jawaban dari penyedia LLM terputus.');
     emit({ error: { code: err.code, message: err.message } });
   } finally {
+    clearInterval(heartbeat);
     if (!res.writableEnded) res.end();
   }
 }

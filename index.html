@@ -316,9 +316,11 @@ if(cache){cacheMcp.set(k,{r:res,at:Date.now()});if(cacheMcp.size>400)cacheMcp.de
 invalidate(_s,nama,input){cacheMcp.delete(nama+' '+JSON.stringify(input));return Promise.resolve()}};
 const sampel=async(input,{modelTier='default',signal,onText}={})=>{const r=await minta_('llm',{prompt:input,tier:modelTier,stream:!!onText,config:konfig()},signal);
 if(!onText){const d=await r.json();return{text:d.text||'',truncated:!!d.truncated}}
-const rd=r.body.getReader(),dec=new TextDecoder();let buf='',text='',truncated=false;
-try{for(;;){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n\n'))>=0){const ev=buf.slice(0,i);buf=buf.slice(i+2);const l=ev.split('\n').filter(x=>x.startsWith('data:')).map(x=>x.slice(5).trim()).join('');if(!l)continue;const d=JSON.parse(l);if(d.error)throw{code:d.error.code,message:d.error.message};if(d.t){text+=d.t;onText({text})}if(d.done)truncated=!!d.truncated}}}
-catch(e){if(signal?.aborted)throw{code:'cancelled'};throw e?.code?e:{code:'upstream',message:String(e?.message||e)}}return{text,truncated}};
+const rd=r.body.getReader(),dec=new TextDecoder();let buf='',text='',truncated=false,fin=false;
+try{for(;;){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n\n'))>=0){const ev=buf.slice(0,i);buf=buf.slice(i+2);const l=ev.split('\n').filter(x=>x.startsWith('data:')).map(x=>x.slice(5).trim()).join('');if(!l)continue;const d=JSON.parse(l);if(d.error)throw{code:d.error.code,message:d.error.message};if(d.t){text+=d.t;onText({text})}if(d.done){truncated=!!d.truncated;fin=true}}}}
+catch(e){if(signal?.aborted)throw{code:'cancelled'};throw e?.code?{...e,text}:{code:'putus',message:String(e?.message||e),text}}
+// Aliran yang berhenti tanpa tanda selesai berarti sambungannya terputus di tengah jalan
+if(!fin)throw{code:'putus',message:'aliran jawaban berhenti sebelum selesai',text};return{text,truncated}};
 sampel.json=async(input,o={})=>{const{text}=await sampel(input+'\n\nBalas hanya dengan satu objek JSON yang valid, tanpa teks lain dan tanpa blok kode.',{modelTier:o.modelTier,signal:o.signal});const m=text.replace(/```(?:json)?/gi,'').match(/\{[\s\S]*\}/);try{return JSON.parse(m?.[0]??'')}catch{throw{code:'invalid_json',text}}};
 const unduhan={async save({filename,data}){const u=URL.createObjectURL(data),a=document.createElement('a');a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4e4)}};
 const K={get mcp(){return STATUS.then(s=>siapPasal(s)?mcpLokal:null)},get sample(){return STATUS.then(s=>siapAI(s)?sampel:null)},db:Promise.resolve(null),user:Promise.resolve(null),downloads:Promise.resolve(unduhan)};
@@ -498,7 +500,12 @@ ${akhir||'PERTANYAAN\n'+q.t}`};
 /*uji:LANJUT_RE*/const LANJUT_RE=/^[\s,.!]*(?:(?:ya|iya|oke|ok|baik|boleh|silakan|tolong|mohon|please|yes|sure)[\s,.!]*)*(?:lanjut(?:kan)?|teruskan|terus|sambung(?:kan)?|continue|go on|keep going)(?:\s+(?:saja|aja|dong|ya|lagi|please|jawaban(?:nya)?|penjelasan(?:nya)?))*[\s.!]*$/i;
 /*uji:YA_RE*/const YA_RE=/^[\s,.!]*(?:ya|iya|oke|ok|baik|boleh|silakan|yes|sure)[\s.!]*$/i;
 /*uji:sambung*/const sambung=(x,y)=>x+(!y||/\s$/.test(x)||/^[\s.,;:!?)\]]/.test(y)?'':' ')+y;
-const akhirLanjut=(t,oto)=>{t=String(t||'').replace(/\n\s*\**LANJUT[\s\S]*$/,'');return`JAWABAN SEBELUMNYA${oto?' (terpotong karena batas panjang)':''}\n${t.length>16000?'… '+t.slice(-16000):t}\n\nTUGAS SEKARANG\nLanjutkan jawaban sebelumnya tepat dari kata terakhirnya${oto?'':'. Bila jawaban itu sebenarnya sudah lengkap, lanjutkan dengan bagian berikutnya yang paling berguna bagi pengguna'}. Jangan mengulang bagian yang sudah ditulis, dan jangan membuka dengan salam atau ringkasan. Pakai nomor sumber [[n]] yang sama. Akhiri dengan baris LANJUT seperti biasa.`};
+// Sambungan putus saat menulis jawaban: simpan teks yang sudah datang, lalu sambung lagi
+/*uji:bisaSambung*/const bisaSambung=e=>['putus','server_mati','http_502','http_503','http_504'].includes(e?.code)||(e?.code==='upstream'&&!!e?.text);
+/*uji:potongKata*/const potongKata=t=>{t=String(t||'');return!t||/[\s.,;:!?)\]]$/.test(t)?t:t.replace(/\S+$/,'')};
+const JEDA_SAMBUNG=[1500,4000,9000];
+const tundaB=(ms,signal)=>new Promise((ok,no)=>{if(signal?.aborted)return no({code:'cancelled'});const t=setTimeout(ok,ms);signal?.addEventListener('abort',()=>{clearTimeout(t);no({code:'cancelled'})},{once:true})});
+const akhirLanjut=(t,oto)=>{t=String(t||'').replace(/\n\s*\**LANJUT[\s\S]*$/,'');return`JAWABAN SEBELUMNYA${oto?(oto==='putus'?' (terputus karena sambungan)':' (terpotong karena batas panjang)'):''}\n${t.length>16000?'… '+t.slice(-16000):t}\n\nTUGAS SEKARANG\nLanjutkan jawaban sebelumnya tepat dari kata terakhirnya${oto?'':'. Bila jawaban itu sebenarnya sudah lengkap, lanjutkan dengan bagian berikutnya yang paling berguna bagi pengguna'}. Jangan mengulang bagian yang sudah ditulis, dan jangan membuka dengan salam atau ringkasan. Pakai nomor sumber [[n]] yang sama. Akhiri dengan baris LANJUT seperti biasa.`};
 
 // Audit sitasi: dihitung oleh kode, bukan oleh model
 const RP=/\bPasal\s+(\d+[A-Z]{0,2})\b((?:\s*(?:(?:ayat\s*)?\(\d+[a-z]?\)|huruf\s+[a-z]\b|angka\s+\d+|,|dan\b|atau\b|jo\b\.?|juncto\b|-|–|s\.?d\.?|sampai(?:\s+dengan)?|(?:Pasal\s+)?\d+[A-Z]{0,2}\b(?!\s*(?:\(|%|hari|bulan|tahun|kali|orang|persen))))*)\s*(?:(UUD|UU|PP|Perpres|Perppu|Permen\w*|Peraturan Pemerintah|Peraturan Presiden|Kitab Undang-Undang Hukum (?:Perdata|Pidana|Acara Pidana)|Undang-Undang|KUH\s?Perdata|KUHAP|KUHP)\b(?:\s+(?:Republik Indonesia\s+)?(?:No\.?|Nomor)?\s*(\d+)\s*(?:\/|\s*Tahun\s+)(\d{4}))?)?(?=([^.\n]{0,60}))/gi;
@@ -589,12 +596,18 @@ const dipakai=new Set(a.src.map(x=>x.id).filter(Boolean));a.l=[...hk].sort((x,y)
 if(lalu){const kunciS=x=>(x.id||x.c)+'|'+(x.p||x.lb||'');const ada=new Set(a.src.map(kunciS)),bawa=lalu.src.filter(x=>x.k!=='c'&&!ada.has(kunciS(x))).slice(0,12);if(bawa.length){a.src.push(...bawa);for(const h of lalu.l||[])if(bawa.some(x=>x.id===h.id)&&!a.l.some(x=>x.id===h.id))a.l.push(h)}}
 }
 langkah('Menulis jawaban');if(cur===k){pilihMsg=a;gambarBerkas()}
-let r=await ai_(fJawab(k,q,a,tugas,lanjutQ?akhirLanjut(prevA.t):''),{signal,tier:mode.t,onText:({text})=>{if(/^Thinking\.\.\.$/.test(text))return;a.t=text;alir(k,a)}});
-a.t=r.text||a.t;
-// Jawaban terpotong: lanjutkan otomatis satu kali dengan sumber yang sama
-if(r.truncated&&a.t&&!signal.aborted){const dasar=a.t;$('#ucap').textContent='Melanjutkan jawaban yang terpotong';try{const r2=await ai_(fJawab(k,q,a,tugas,akhirLanjut(dasar,1)),{signal,tier:mode.t,onText:({text})=>{if(/^Thinking\.\.\.$/.test(text))return;a.t=sambung(dasar,text);alir(k,a)}});a.t=sambung(dasar,r2.text||'');r=r2}catch(e){a.t=dasar;if(e?.code==='cancelled')throw e}}
-const m=a.t.match(/\n\s*\**LANJUT:?\**:?\s*(.+)\s*$/);if(m){a.t=a.t.slice(0,m.index).trim();a.n=m[1].split('|').map(x=>x.replace(/[*\[\]]/g,'').trim()).filter(Boolean).slice(0,3)}
-if(r.truncated)a.cut=1;a.au=audit(a,q,k)
+// Jawaban terpotong (batas panjang) dilanjutkan sekali; sambungan putus disambung lagi sampai tiga kali. Sumbernya tetap sama, tanpa pencarian dan tanpa kuota.
+let r=null,dasar='',alasan=0,nCut=0,nPutus=0;
+for(;;){const ctx=lanjutQ?sambung(prevA.t,dasar):dasar;
+try{r=await ai_(fJawab(k,q,a,tugas,ctx?akhirLanjut(ctx,dasar?alasan:0):''),{signal,tier:mode.t,onText:({text})=>{if(/^Thinking\.\.\.$/.test(text))return;a.t=sambung(dasar,text);alir(k,a)}});
+a.t=sambung(dasar,r.text||'');if(r.truncated&&a.t&&nCut<1&&!signal.aborted){nCut++;dasar=a.t;alasan=1;$('#ucap').textContent='Melanjutkan jawaban yang terpotong';continue}break}
+catch(e){if(e?.code==='cancelled'||signal.aborted)throw e;const bag=sambung(dasar,e?.text||'');
+if(!bisaSambung(e)){if(alasan===1&&dasar){a.t=dasar;r={truncated:true};break}a.t=bag;throw e}
+if(nPutus>=JEDA_SAMBUNG.length){a.t=bag;a.cut=1;a.putus=1;a.err='Sambungan ke server terputus sebelum jawaban selesai. Bagian yang sudah tertulis tetap disimpan. Tekan Lanjutkan untuk meneruskannya dengan sumber yang sama.';break}
+dasar=potongKata(bag);alasan='putus';a.t=dasar;alir(k,a);$('#ucap').textContent='Sambungan terputus, mencoba menyambung lagi';await tundaB(JEDA_SAMBUNG[nPutus++],signal)}}
+if(nPutus&&!a.putus)a.sb=nPutus;
+if(r){const m=a.t.match(/\n\s*\**LANJUT:?\**:?\s*(.+)\s*$/);if(m){a.t=a.t.slice(0,m.index).trim();a.n=m[1].split('|').map(x=>x.replace(/[*\[\]]/g,'').trim()).filter(Boolean).slice(0,3)}
+if(r.truncated)a.cut=1}a.au=audit(a,q,k)
 }catch(e){if(e?.code==='cancelled'){a.stop=1}else{a.err=pesanGagal(e);if(e?.code==='refused')a.t=''}console.warn('paugera',e)}
 a.j.forEach(x=>delete x.g);if((a.stop||a.err)&&a.t){a.t=a.t.replace(/\n\s*\**LANJUT[\s\S]*$/,'').trim();a.au=audit(a,q,k)}a.ms=Date.now()-a.w;run=null;tulisHari();simpanK(k);if(cur===k){pilihMsg=a;gambarTanya()}else tombol();gambarHist();$('#ucap').textContent=a.err||(a.stop?'Jawaban dihentikan':'Jawaban selesai ditulis')};
 const pesanGagal=e=>{const c=e?.code,ket=e?.message?' Keterangannya: '+potong(String(e.message),200):'';
@@ -644,8 +657,8 @@ const IK={kirim:'<path d="M12 19V5M6 11l6-6 6 6"/>',henti:'<rect x="7" y="7" wid
 const med=x=>`<span class="med">${orn(P[x].o)}</span>`,pendek=x=>P[x].n.split(' ')[0],dan=a=>a.length<2?a[0]||'':a.slice(0,-1).join(', ')+' dan '+a.at(-1);
 const gAudit=l=>l.length?`<div class="audit">${l.map(([k,t])=>`<p class="${k}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true">${k==='g'?'<path d="m5 13 4.500 4.500L19 7"/>':'<path d="M12 5v9M12 18.500v.5"/>'}</svg><span>${X(t)}</span></p>`).join('')}</div>`:'';
 const gA=(a,i,akhir)=>{const jalan=run?.a===a,au=jalan?[]:a.au||[];return`<article class="a${jalan?' kerja':''}" data-i="${i}"><header class="oleh">${a.p.length?`<span class="meds">${a.p.map(med).join('')}</span>${dan(a.p.map(x=>P[x].n))}`:'Paugera'}</header>
-${jalan?gLangkah(a.j):''}${a.t?`<div class="md">${md(a.t,a.src.length)}${a.cut?'<p class="mut">Jawabannya masih terpotong karena terlalu panjang. <button type="button" class="lnk" data-a="lanjut">Lanjutkan</button></p>':''}</div>`:''}
-${a.err||a.stop?`<div class="gagal"><p>${X(a.err||'Anda menghentikan jawaban ini sebelum selesai.')}</p>${akhir?'<button class="btn" data-a="ulang">Coba lagi</button>':''}</div>`:''}
+${jalan?gLangkah(a.j):''}${a.t?`<div class="md">${md(a.t,a.src.length)}${a.cut&&!a.putus?'<p class="mut">Jawabannya masih terpotong karena terlalu panjang. <button type="button" class="lnk" data-a="lanjut">Lanjutkan</button></p>':''}${a.sb&&!jalan?'<p class="mut">Sambungan sempat terputus, lalu jawabannya disambung lagi otomatis.</p>':''}</div>`:''}
+${a.err||a.stop?`<div class="gagal"><p>${X(a.err||'Anda menghentikan jawaban ini sebelum selesai.')}</p>${akhir?(a.putus&&a.t?'<button class="btn" data-a="lanjut">Lanjutkan</button>':'<button class="btn" data-a="ulang">Coba lagi</button>'):''}</div>`:''}
 ${gAudit(au.filter(x=>x[0]!=='g'))}
 ${!jalan&&a.t?`<div class="act"><button class="btn" data-a="dasar">Dasar hukum</button><button class="lnk" data-a="salin" aria-label="Salin jawaban">Salin</button><button class="lnk" data-a="word" aria-label="Unduh sebagai berkas Word" title="Unduh sebagai berkas Word">Unduh</button>${akhir&&!a.err&&!a.stop?'<button class="lnk" data-a="ulang">Jawab ulang</button>':''}</div>`:''}
 ${!jalan&&a.j.length?`<details class="jejak"><summary>Lihat proses risetnya</summary>${a.t?`<p class="meta">Dijawab pukul ${jam(a.w)} dalam ${Math.round((a.ms||0)/1000)} detik dari ${a.src.length} sumber, ${a.baca?`memakai ${a.baca} kuota baca`:'tanpa memakai kuota'}.</p>`:''}${gAudit(au.filter(x=>x[0]==='g'))}${gLangkah(a.j)}</details>`:''}

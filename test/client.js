@@ -120,5 +120,17 @@ check('one passing mention in a document is not enough', kenaliSektor('', 'Pemba
 check('company name is read from the document', cariPT('Perjanjian ini dibuat antara PT Bara Nusantara Jaya, berkedudukan di Samarinda, dan pekerja.') === 'PT Bara Nusantara Jaya', cariPT('Perjanjian ini dibuat antara PT Bara Nusantara Jaya, berkedudukan di Samarinda, dan pekerja.'));
 check('no company name when none is written', cariPT('Saya bekerja di tambang.') === '');
 
+// Sambungan putus di tengah jawaban
+const bisaSambung = ambil('bisaSambung');
+check('a dropped stream is retried', bisaSambung({ code: 'putus', text: 'abc' }) && bisaSambung({ code: 'putus', text: '' }));
+check('a restarting server or proxy gateway error is retried', bisaSambung({ code: 'server_mati' }) && bisaSambung({ code: 'http_502' }) && bisaSambung({ code: 'http_504' }));
+check('a provider cut after some text is retried', bisaSambung({ code: 'upstream', text: 'sebagian' }));
+check('a provider error before any text is not retried', !bisaSambung({ code: 'upstream', text: '' }));
+check('auth, refusal and rate limits are not retried', !bisaSambung({ code: 'auth' }) && !bisaSambung({ code: 'refused', text: 'x' }) && !bisaSambung({ code: 'rate_limited' }));
+const potongKata = ambil('potongKata');
+check('a half word at the cut is dropped', potongKata('Menurut Pasal 77 ayat (2), waktu kerja') === 'Menurut Pasal 77 ayat (2), waktu ');
+check('text that ends on a space or full stop is kept whole', potongKata('Selesai. ') === 'Selesai. ' && potongKata('Selesai.') === 'Selesai.');
+check('a half citation at the cut is dropped', potongKata('lihat [[3') === 'lihat ');
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -203,6 +203,7 @@ default. Variables already set in your shell environment win over `.env`.
 | `LLM_MODEL_QUICK` | `LLM_MODEL` | Model for short planning steps. |
 | `LLM_MODEL_COMPLEX` | `LLM_MODEL` | Model for "Mendalam" mode. |
 | `LLM_MAX_TOKENS` | `8192` | Maximum output tokens per request. If an answer still hits it, the app continues it once by itself and then offers a "Lanjutkan" button. Lower it if your provider or model caps output tokens lower. |
+| `LLM_HEARTBEAT_MS` | `15000` | How often the server sends a keep-alive comment on an answer stream, so a proxy in front of Paugera does not close a quiet connection. |
 | `LLM_MAX_TOKENS_PARAM` | `max_tokens` | Name of the output-limit parameter for OpenAI-compatible APIs. Use `max_completion_tokens` for newer OpenAI models. |
 | `PASAL_TOKEN` | (empty) | Pasal.id personal access token. Needed for search and reading, here or in Pengaturan. |
 | `PASAL_MCP_URL` | `https://mcp.pasal.id/mcp` | Pasal.id MCP endpoint (Streamable HTTP). |
@@ -250,6 +251,13 @@ over to follow-up questions. The company is read only from what you type or
 attach: the app does not look companies up on the web. Some sector rules,
 such as Kepmenakertrans 234/2003 on working time in the energy and mineral
 sector, are not in Pasal.id yet, so the app cannot cite them.
+
+**Dropped connections.** If the connection drops while an answer is being
+written (for example a proxy closes it or the server restarts), the app
+keeps the text that already arrived and picks up from there by itself, up
+to three times, with the same articles and without a new search or read.
+If it still cannot reconnect, it shows the partial answer with a
+"Lanjutkan" button.
 
 The answer shows clickable citations and a "Dasar hukum" (legal basis)
 panel. The app can also search regulations and Constitutional Court (MK)

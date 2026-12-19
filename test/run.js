@@ -100,6 +100,22 @@ async function openaiHandler(req, res) {
   const ev = (o) => `data: ${JSON.stringify(o)}`;
   const chunk = (delta, finish) => ({ id: 'x', choices: [{ index: 0, delta, finish_reason: finish || null }] });
 
+  if (prompt === 'PAUSE') {
+    // diam sebentar di tengah jawaban; server harus mengirim komentar ping
+    res.write(ev(chunk({ content: 'awal ' })) + '\n\n');
+    await sleep(300);
+    res.write(ev(chunk({ content: 'akhir' })) + '\n\n' + ev(chunk({}, 'stop')) + '\n\ndata: [DONE]\n\n');
+    res.end();
+    return;
+  }
+  if (prompt === 'CUT') {
+    // penyedia memutus sambungan di tengah jawaban
+    res.write(ev(chunk({ content: 'sebagian ' })) + '\n\n');
+    await sleep(20);
+    res.socket.destroy();
+    return;
+  }
+
   if (prompt === 'SLOW') {
     res.write(ev(chunk({ content: 'mulai' })) + '\n\n');
     res.on('close', () => {
@@ -378,6 +394,7 @@ async function main() {
     LLM_MODEL_COMPLEX: '',
     LLM_MAX_TOKENS: '1234',
     LLM_MAX_TOKENS_PARAM: 'max_tokens',
+    LLM_HEARTBEAT_MS: '50',
     PASAL_TOKEN: 'good-token',
     PASAL_MCP_URL: mcpUrl,
     ALLOW_BROWSER_SETTINGS: 'true',
@@ -470,6 +487,23 @@ async function main() {
       evs
     );
     check('openai stream ends with done, not truncated', JSON.stringify(evs[evs.length - 1]) === '{"done":true,"truncated":false}', evs[evs.length - 1]);
+    check('stream opens with a ping comment', r.text.startsWith(': ping\n\n'), r.text.slice(0, 40));
+    r = await request(a, 'POST', '/api/llm', { body: { prompt: 'PAUSE', stream: true } });
+    evs = sseData(r.text);
+    check(
+      'quiet stream gets keep-alive pings and still finishes',
+      (r.text.match(/^: ping$/gm) || []).length >= 3 &&
+        evs.filter((e) => e.t).map((e) => e.t).join('') === 'awal akhir' &&
+        evs[evs.length - 1].done === true,
+      r.text
+    );
+    r = await request(a, 'POST', '/api/llm', { body: { prompt: 'CUT', stream: true } });
+    evs = sseData(r.text);
+    check(
+      'provider cut mid-stream -> partial text then error event, no done',
+      evs.some((e) => e.t === 'sebagian ') && evs[evs.length - 1].error && evs[evs.length - 1].error.code === 'upstream' && !evs.some((e) => e.done),
+      evs
+    );
     r = await request(a, 'POST', '/api/llm', { body: { prompt: 'LONG', stream: true } });
     evs = sseData(r.text);
     check('openai stream truncated flag', evs[evs.length - 1].done === true && evs[evs.length - 1].truncated === true, evs);
