@@ -11,6 +11,6 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node test/run.js"
+    "test": "node test/run.js && node test/client.js"
   }
 }

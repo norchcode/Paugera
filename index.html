@@ -365,6 +365,10 @@ const teksHukum=new Map();
 const gudang=async id=>{if(!teksHukum.has(id))teksHukum.set(id,(await ambil('teks',String(id)))||{p:{}});return teksHukum.get(id)};
 const keSrc=(h,s,x={})=>({k:'p',id:h.id,c:h.c,j:h.j,s:h.s,v:h.v?1:0,p:s.p,t:s.t,b:s.b||'',u:s.u,...x});
 
+// read_law tidak selalu mengirim pasal_number, jadi nomor pasal diambil dari label, misalnya "Pasal 27A"
+/*uji:noPasal*/const noPasal=(s,kuh)=>{const n=s?.pasal_number||(String(s?.label||'').match(/^\s*Pasal\s+(\d+[A-Za-z]{0,3})\b/i)||[])[1]||'';return n?(kuh?String(n).toLowerCase():String(n).toUpperCase()):''};
+// Pasal.id menerima paling banyak 6 butir per selektor; butir berjauhan digabung menjadi rentang supaya cukup satu panggilan
+/*uji:pilihSel*/const pilihSel=(a,ganda)=>{if(ganda)return a.slice(0,6).map(n=>'pasal '+n).join(', ');const lain=[...new Set(a.filter(x=>!/^\d+$/.test(x)))],g=[];for(const v of[...new Set(a.filter(x=>/^\d+$/.test(x)).map(Number))].sort((x,y)=>x-y)){const l=g.at(-1);if(l&&v===l[1]+1)l[1]=v;else g.push([v,v])}while(g.length+lain.length>6&&g.length>1){let b=1;for(let i=2;i<g.length;i++)if(g[i][0]-g[i-1][1]<g[b][0]-g[b-1][1])b=i;g[b-1][1]=g[b][1];g.splice(b,1)}return[...g.map(([x,y])=>y>x?`pasal ${x}-${y}`:`pasal ${x}`),...lain.slice(0,Math.max(0,6-g.length)).map(x=>'pasal '+x)].join(', ')};
 // Satu panggilan baca untuk banyak pasal dalam satu peraturan; pasal yang sudah pernah dibaca tidak memakai kuota
 const cocok=(t,cup)=>{const w=(cup||'').split(' — ').at(-1).replace(/…/g,'').trim().slice(0,40);return w.length>11&&t.replace(/\s+/g,' ').includes(w)};
 const GANDA=/^(UU 6\/2023|PERPPU 2\/2022|UU 11\/2020)$/;
@@ -372,12 +376,16 @@ const bacaPasal=async(h,daftar,{signal,paksa,mentah}={})=>{daftar=daftar.map(n=>
 for(const n of daftar){const c=g.p[n];if(!paksa&&c&&Date.now()-c.at<14*HARI&&(c.e||'asli')===(h.kon?'terkini':'asli'))ada.push(keSrc(h,{...c,p:n}));else kurang.push(n)}
 if(!kurang.length&&!mentah){catat('h');return{src:ada,baca:0,kurang:[]}}
 await kuotaSiap;if(sisa()<1)return{src:ada,baca:0,kurang,habis:true};
-if(signal?.aborted)throw{code:'cancelled'};catat('n');let r;
-try{r=await alat('read_law',{law:String(h.id),selector:mentah||(GANDA.test(h.c)?kurang.map(n=>'pasal '+n).join(', '):rangkai(kurang)),max_chars:100000,...(h.kon?{versi:'terkini'}:{})},{signal,stale:paksa?0:6*HARI,ulang:false})}
+if(signal?.aborted)throw{code:'cancelled'};catat('n');let r;const sel=mentah||pilihSel(kurang,GANDA.test(h.c)),kuh=/^KUHPERDATA/.test(h.c);
+try{r=await alat('read_law',{law:String(h.id),selector:sel,max_chars:100000,...(h.kon?{versi:'terkini'}:{})},{signal,stale:paksa?0:6*HARI,ulang:false})}
 catch(e){if(PRA.includes(e.code)&&e.code!=='cancelled')catat('n',-1);else if(e.code==='tool_error'&&/kuota|quota|harian|per hari|daily|batas.{0,30}300/i.test(e.message||'')){tulisHari({hab:1});return{src:ada,baca:0,kurang,habis:true}}throw e}
 let baca=1;if(r.cache){aku.n=Math.max(0,aku.n-1);catat('h');baca=0}
-const d=r.d||{};if(d.law?.source)h.v=!!d.law.source.verified;
-const minta=new Set(kurang);let bab='';const baru=(d.sections||[]).filter(s=>{if(s.kind==='bab')bab=[s.label,s.heading].filter(Boolean).join(', ');s.bb=bab;return s.content_text&&(mentah||!s.pasal_number||minta.has(s.pasal_number))}).map(s=>({p:s.pasal_number||'',l:s.label,t:s.content_text,b:s.bb,u:s.pasal_url||h.u,at:Date.now(),e:h.kon?'terkini':'asli'}));
+const d={...(r.d||{})},secs=[...(d.sections||[])];if(d.law?.source)h.v=!!d.law.source.verified;
+// Jawaban yang terpotong punya kursor; ikuti paling banyak 3 halaman selama pasal yang diminta belum lengkap
+for(let hal=0;hal<3&&d.truncated&&(d.next_cursor||d.cursor);hal++){const ada_=new Set(secs.map(x=>noPasal(x,kuh)).filter(Boolean));if(!mentah&&kurang.every(n=>ada_.has(n)))break;if(sisa()<1||signal?.aborted)break;catat('n');
+try{const r2=await alat('read_law',{law:String(h.id),selector:sel,cursor:String(d.next_cursor||d.cursor),max_chars:100000,include_law_metadata:false,...(h.kon?{versi:'terkini'}:{})},{signal,stale:paksa?0:6*HARI,ulang:false});const d2=r2.d||{};if(r2.cache){aku.n=Math.max(0,aku.n-1);catat('h')}else baca++;secs.push(...(d2.sections||[]));d.truncated=d2.truncated;d.next_cursor=d2.next_cursor||d2.cursor;d.cursor=null}
+catch(e){catat('n',-1);if(e?.code==='cancelled')throw e;break}}
+const minta=new Set(kurang);let bab='';const baru=secs.filter(s=>{if(s.kind==='bab')bab=[s.label,s.heading].filter(Boolean).join(', ');s.bb=bab;s.pn=noPasal(s,kuh);return s.content_text&&(mentah||(s.pn?minta.has(s.pn):s.kind!=='pasal'&&!/^pasal\b/i.test(s.label||'')))}).map(s=>({p:s.pn,l:s.label,t:s.content_text,b:s.bb,u:s.pasal_url||h.u,at:Date.now(),e:h.kon?'terkini':'asli'}));
 for(const s of baru)if(s.p)g.p[s.p]={t:s.t,b:s.b,u:s.u,at:s.at,e:s.e};
 if(baru.some(s=>s.p)){Object.assign(g,{c:h.c,j:h.j});let k=Object.entries(g.p).sort((a,b)=>b[1].at-a[1].at);while(JSON.stringify(k).length>2e5)k.pop();g.p=Object.fromEntries(k);simpan('teks',String(h.id),g)}
 const dapat=new Set(baru.map(s=>s.p));
