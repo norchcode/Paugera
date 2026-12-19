@@ -231,6 +231,9 @@ table{border-collapse:collapse;width:100%;font:15px/1.5 var(--sans)}th,td{text-a
 <p class="s" id="aHasil" role="status"></p>
 <p class="s mut" id="aServer"></p>
 </form>
+<div class="grup"><h3>Riwayat percakapan</h3><p class="s mut">Percakapan Anda hanya tersimpan di peramban ini. Cadangkan ke sebuah berkas supaya bisa dipulihkan setelah data peramban dihapus atau di perangkat lain. Berkas cadangan tidak memuat kunci API, token, atau pengaturan lain.</p>
+<div class="uji"><button type="button" class="btn" data-a="cadangkan">Cadangkan riwayat</button><button type="button" class="btn" data-a="pulihkan">Pulihkan riwayat</button><input type="file" id="cadIn" accept=".json,application/json" hidden></div>
+<div class="s" id="aCad" role="status"></div></div>
 </div></section>
 </main>
 
@@ -680,10 +683,18 @@ $('#dash').innerHTML=`<div class="sisa"><div class="big">${BATAS-u}</div><p>${u?
 
 // Pengaturan: penyedia model AI dan token Pasal.id, disimpan di peramban ini
 const ISI_ATUR={aProv:'provider',aBase:'baseUrl',aKey:'apiKey',aModel:'model',aQuick:'modelQuick',aComplex:'modelComplex',aPasal:'pasalToken'};
-const gAtur=()=>{for(const[id,k]of Object.entries(ISI_ATUR))$('#'+id).value=atur[k]||'';$('#aHasil').textContent='';
+const gAtur=()=>{for(const[id,k]of Object.entries(ISI_ATUR))$('#'+id).value=atur[k]||'';$('#aHasil').textContent='';$('#aCad').textContent='';cadTunda=null;
 STATUS.then(s=>{$('#aServer').textContent=!s.hidup?'Server Paugera tidak menjawab, jadi pengaturan belum bisa dicoba.':`Berkas .env di server: model AI ${s.llm?`sudah diatur (${s.provider==='anthropic'?'Anthropic':'OpenAI atau yang kompatibel'}${s.model?', '+s.model:''})`:'belum diatur'}, Pasal.id ${s.pasal?'sudah diatur':'belum diatur'}.${s.browserSettings===false?' Server ini mengabaikan pengaturan dari peramban, jadi yang dipakai hanya isi .env.':''}`})};
 const segarSambungan=()=>{cacheMcp.clear();korpus=null;for(const n of['mcp','sample'])K[n].then(v=>{ADA[n]=v?1:-1;if(!run&&!cur?.m.length)gambarTanya()})};
 const simpanAtur=()=>{for(const[id,k]of Object.entries(ISI_ATUR))atur[k]=$('#'+id).value.trim();L.set('atur',atur);segarSambungan()};
+
+// Cadangan riwayat: percakapan dan pasal tersimpan saja, tidak pernah pengaturan atau kunci API
+/*uji:buatCadangan*/const buatCadangan=(daftar,kini)=>{const o={app:'paugera',jenis:'riwayat',versi:1,dibuat:new Date(kini).toISOString(),chat:{},isi:{},simpanan:{}};for(const l of['chat','isi','simpanan'])for(const[id,v]of daftar(l))if(/^[\w.-]{1,80}$/.test(id))o[l][id]=v;for(const id of Object.keys(o.chat))if(!o.isi[id])delete o.chat[id];return o};
+/*uji:cekCadangan*/const cekCadangan=(d,ada)=>{const ok=x=>!!x&&typeof x==='object'&&!Array.isArray(x),idOk=id=>/^[\w.-]{1,80}$/.test(id);if(!ok(d)||d.app!=='paugera'||d.jenis!=='riwayat')return{err:'Berkas ini bukan cadangan riwayat Paugera.'};if(d.versi!==1)return{err:'Versi berkas cadangan ini belum dikenali oleh Paugera yang Anda pakai.'};if(!ok(d.chat)||!ok(d.isi)||(d.simpanan!==undefined&&!ok(d.simpanan)))return{err:'Isi berkas cadangan ini rusak, jadi tidak ada yang dipulihkan.'};const baru=[],lewat=[];for(const[id,c]of Object.entries(d.chat)){const isi=d.isi[id];if(!idOk(id)||!ok(c)||typeof c.j!=='string'||!ok(isi)||!Array.isArray(isi.m)||!isi.m.every(m=>ok(m)&&(m.r==='u'||m.r==='a')))continue;(ada.has(id)?lewat:baru).push(id)}const sim=Object.entries(d.simpanan||{}).filter(([id,v])=>idOk(id)&&ok(v)&&typeof v.t==='string'&&typeof v.c==='string');if(!baru.length&&!lewat.length&&!sim.length)return{err:'Berkas cadangan ini tidak berisi percakapan yang bisa dipulihkan.'};return{baru,lewat,sim}};
+let cadTunda=null;
+const bacaCadangan=async f=>{const e=$('#aCad');cadTunda=null;if(!f)return;if(f.size>20e6){e.textContent='Berkasnya lebih dari 20 MB, jadi tidak dibaca.';return}let d;try{d=JSON.parse(await f.text())}catch{e.textContent='Berkas ini bukan cadangan riwayat Paugera.';return}
+const ada=new Set([...hist.map(h=>h[0]),...L.daftar('chat').map(x=>x[0])]),c=cekCadangan(d,ada);if(c.err){e.textContent=c.err;return}cadTunda={d,c};
+e.innerHTML=`<p>Berkas ini berisi ${c.baru.length+c.lewat.length} percakapan. ${c.baru.length?`${c.baru.length} di antaranya akan ditambahkan`:'Semuanya sudah ada di peramban ini'}${c.lewat.length&&c.baru.length?`, dan ${c.lewat.length} dilewati karena sudah ada`:''}.${c.sim.length?` Ada juga ${c.sim.length} pasal tersimpan.`:''} Percakapan yang sudah ada tidak diubah.</p><div class="uji" style="margin-top:10px"><button type="button" class="btn pri" data-a="pulihYa">Pulihkan sekarang</button><button type="button" class="btn" data-a="pulihBatal">Batal</button></div>`};
 
 // Cari peraturan
 const TOPIK={uu:['Data pribadi','Pesangon','Perseroan terbatas','Hak cipta','Perlindungan konsumen','Perkawinan'],mk:['Pesangon','Perkawinan','Pencemaran nama baik','Hak tanggungan','Pemilihan umum','Masa jabatan']};
@@ -772,6 +783,10 @@ for(const[id,h]of ub)for(const e of hist){const l=e[1].l;if(l?.some(a=>a.id===id
 toast(ub.length?`Ada yang berubah: ${ub.map(x=>x[1].c+' sekarang '+(STAT[x[1].s]||x[1].s).toLowerCase()).join(', ')}.`:`Status ${m.size} peraturan itu masih sama.`)}catch(e){toast(pesanGagal(e))}tulisHari();gambarDasbor()},
 ujiAI:async b=>{simpanAtur();const h=$('#aHasil');b.disabled=true;h.textContent='Sedang mencoba model AI…';try{const s=await K.sample;if(!s)throw{code:'tanpa_ai'};const r=await s('Balas dengan satu kata saja: siap',{modelTier:'quick'});h.textContent='Model AI tersambung. Jawabannya: '+(potong((r.text||'').trim(),80)||'(kosong)')}catch(e){h.textContent=pesanGagal({...e,src:'ai'})}b.disabled=false},
 ujiPasal:async b=>{simpanAtur();const h=$('#aHasil');b.disabled=true;h.textContent='Sedang mencoba Pasal.id…';try{await alat('ping',{},{stale:0});h.textContent='Pasal.id tersambung dan tokennya diterima.'}catch(e){h.textContent=pesanGagal(e)}b.disabled=false},
+cadangkan:async()=>{const e=$('#aCad'),d=buatCadangan(L.daftar,Date.now()),n=Object.keys(d.chat).length;cadTunda=null;if(!n){e.textContent='Belum ada percakapan untuk dicadangkan.';return}const nama=`paugera-riwayat-v1-${wib()}.json`;try{await unduhan.save({filename:nama,data:new Blob([JSON.stringify(d)],{type:'application/json'})});e.textContent=`${n} percakapan sudah dicadangkan ke berkas ${nama}.`}catch{e.textContent='Berkas cadangan gagal dibuat. Silakan coba lagi.'}},
+pulihkan:()=>{$('#cadIn').click()},pulihBatal:()=>{cadTunda=null;$('#aCad').textContent='Pemulihan dibatalkan. Tidak ada yang berubah.'},
+pulihYa:()=>{const t=cadTunda;if(!t)return;cadTunda=null;const{d,c}=t;for(const id of c.baru){simpan('chat',id,d.chat[id]);simpan('isi',id,d.isi[id])}const sudah=new Set(simpanan.map(x=>x[0]));let n=0;for(const[id,v]of c.sim)if(!sudah.has(id)){simpanan.push([id,v]);simpan('simpanan',id,v);n++}
+hist=[...hist,...c.baru.map(id=>[id,d.chat[id]])].sort((a,b)=>(b[1].u||0)-(a[1].u||0));gambarHist();$('#aCad').textContent=`${c.baru.length} percakapan dipulihkan${c.lewat.length?`, ${c.lewat.length} dilewati karena sudah ada`:''}${n?`, dan ${n} pasal tersimpan ditambahkan`:''}.`;toast('Riwayat sudah dipulihkan.')},
 hapusAtur:()=>{for(const k in atur)atur[k]='';L.del('atur');gAtur();segarSambungan();toast('Pengaturan di peramban ini sudah dihapus. Yang dipakai sekarang isi berkas .env.')}
 };
 const aturLuar=n=>tulisHari({x:Math.max(0,Math.min(BATAS,Math.round(n)||0)),hab:0});
@@ -779,7 +794,7 @@ const aturLuar=n=>tulisHari({x:Math.max(0,Math.min(BATAS,Math.round(n)||0)),hab:
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled&&A[b.dataset.a]){if(b.closest('summary'))e.preventDefault();A[b.dataset.a](b)}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){tutup();$('#slash').hidden=true}});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target.id;if(f==='form'){run?run.ac.abort():kirim($('#q').value)}else if(f==='tform')cariT();else if(f==='bform')bacaT();else if(f==='aturF'){simpanAtur();$('#aHasil').textContent='';toast('Pengaturan sudah disimpan di peramban ini.')}});
-document.addEventListener('change',e=>{const t=e.target;if(t.id==='luar'){if(/\d/.test(t.value))aturLuar(+t.value.replace(/\D/g,''));t.blur();gambarDasbor()}else if(t.id==='berkasIn'){bacaBerkas(t.files[0]);t.value=''}else if(t.id==='judul'){const v=t.value.trim();if(v){cur||=baru_();cur.j=v;if(cur.m.length&&run?.k!==cur)simpanK(cur);gambarHist()}else t.value=cur?.j||'Percakapan baru'}});
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='luar'){if(/\d/.test(t.value))aturLuar(+t.value.replace(/\D/g,''));t.blur();gambarDasbor()}else if(t.id==='berkasIn'){bacaBerkas(t.files[0]);t.value=''}else if(t.id==='cadIn'){bacaCadangan(t.files[0]);t.value=''}else if(t.id==='judul'){const v=t.value.trim();if(v){cur||=baru_();cur.j=v;if(cur.m.length&&run?.k!==cur)simpanK(cur);gambarHist()}else t.value=cur?.j||'Percakapan baru'}});
 $('#q').addEventListener('input',()=>{sl=0;tinggi();gSlash();L.set('draf',$('#q').value)});
 $('#q').addEventListener('keydown',e=>{if(e.isComposing)return;const s=!$('#slash').hidden;if(s&&/^Arrow(Up|Down)$/.test(e.key)){e.preventDefault();const n=$('#slash').children.length;sl=(sl+(e.key==='ArrowDown'?1:n-1))%n;gSlash();return}
 if(s&&(e.key==='Enter'||e.key==='Tab')){e.preventDefault();$('#slash .on')?.click();return}if(e.key==='Enter'&&!e.shiftKey&&!matchMedia('(pointer:coarse)').matches){e.preventDefault();if(!run)kirim(e.target.value)}});

@@ -71,5 +71,36 @@ check('joining adds a space between words', sambung('dan besarnya', 'dihitung da
 check('joining keeps punctuation tight', sambung('masa kerja', '. Lalu') === 'masa kerja. Lalu');
 check('joining keeps an existing space or newline', sambung('besarnya ', 'dihitung') === 'besarnya dihitung' && sambung('akhir.\n', 'Baru') === 'akhir.\nBaru');
 
+// Cadangan dan pemulihan riwayat
+const buatCadangan = ambil('buatCadangan');
+const cekCadangan = ambil('cekCadangan');
+const toko = {
+  'chat/abc1': { j: 'Hak pesangon PHK', u: 2, b: 1, n: 2 },
+  'isi/abc1': { m: [{ r: 'u', t: 'Saya di-PHK' }, { r: 'a', t: 'Anda berhak [[1]].', p: ['advokat'], src: [], l: [], j: [] }] },
+  'chat/yatim': { j: 'Tanpa isi', u: 1 },
+  'simpanan/101_156': { id: 101, c: 'UU 13/2003', p: '156', t: '(1) Dalam hal terjadi PHK ...', at: 1 },
+  'atur/x': { apiKey: 'sk-rahasia' },
+};
+const daftar = (l) => Object.entries(toko).filter(([k]) => k.startsWith(l + '/')).map(([k, v]) => [k.slice(l.length + 1), v]);
+const cad = buatCadangan(daftar, Date.UTC(2026, 11, 19));
+const teks = JSON.stringify(cad);
+check('backup has app, kind, version and date', cad.app === 'paugera' && cad.jenis === 'riwayat' && cad.versi === 1 && cad.dibuat.startsWith('2026-12-19'), cad);
+check('backup holds the chat, its messages and saved pasal', !!cad.chat.abc1 && cad.isi.abc1.m.length === 2 && !!cad.simpanan['101_156'], cad);
+check('backup never holds settings or keys', !teks.includes('sk-rahasia') && !teks.includes('apiKey') && !('atur' in cad), teks);
+check('chat index without messages is left out', !cad.chat.yatim, cad.chat);
+let hasil = cekCadangan(JSON.parse(teks), new Set());
+check('restore check accepts its own backup', !hasil.err && hasil.baru.join() === 'abc1' && hasil.sim.length === 1, hasil);
+hasil = cekCadangan(JSON.parse(teks), new Set(['abc1']));
+check('existing chats are skipped, not overwritten', !hasil.err && hasil.baru.length === 0 && hasil.lewat.join() === 'abc1', hasil);
+check('a foreign JSON file is refused', /bukan cadangan/.test(cekCadangan({ hello: 1 }, new Set()).err || ''));
+check('a newer version is refused', /Versi/.test(cekCadangan({ ...cad, versi: 2 }, new Set()).err || ''));
+check('a damaged file is refused', /rusak/.test(cekCadangan({ ...cad, chat: [] }, new Set()).err || ''));
+const aneh = JSON.parse(teks);
+aneh.chat['../atur'] = { j: 'x' };
+aneh.isi['../atur'] = { m: [] };
+aneh.isi.abc1.m.push({ r: 'system', t: 'x' });
+hasil = cekCadangan(aneh, new Set());
+check('odd ids and malformed messages are ignored', !hasil.err && !hasil.baru.includes('../atur') && !hasil.baru.includes('abc1'), hasil);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

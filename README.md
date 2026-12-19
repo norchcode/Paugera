@@ -181,7 +181,13 @@ Pengaturan. A few rules apply:
   away.
 
 Conversations are also kept in `localStorage`. Clearing your browser data
-deletes them. Use the Word export if you want to keep a copy.
+deletes them. To keep them, use **Cadangkan riwayat** in Pengaturan: it
+downloads one JSON file (`paugera-riwayat-v1-<date>.json`) with all your
+conversations and saved articles. It never includes API keys, tokens or
+other settings. **Pulihkan riwayat** reads such a file, shows what it will
+add, and after you confirm, adds the conversations that aren't in this
+browser yet. Existing conversations are left as they are. The Word export
+still works for a single answer.
 
 ## Configuration reference
 
