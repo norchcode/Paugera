@@ -5,10 +5,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-function ambil(nama) {
+function ambil(nama, deps = {}) {
   const m = html.match(new RegExp('/\\*uji:' + nama + '\\*/const ' + nama + '=(.*);\\n'));
   if (!m) throw new Error('fungsi ' + nama + ' tidak ditemukan di index.html');
-  return new Function('return (' + m[1] + ')')();
+  return new Function(...Object.keys(deps), 'return (' + m[1] + ')')(...Object.values(deps));
 }
 const noPasal = ambil('noPasal');
 const pilihSel = ambil('pilihSel');
@@ -101,6 +101,24 @@ aneh.isi['../atur'] = { m: [] };
 aneh.isi.abc1.m.push({ r: 'system', t: 'x' });
 hasil = cekCadangan(aneh, new Set());
 check('odd ids and malformed messages are ignored', !hasil.err && !hasil.baru.includes('../atur') && !hasil.baru.includes('abc1'), hasil);
+
+// Sektor usaha
+const kenaliSektor = ambil('kenaliSektor', { SEKTOR: ambil('SEKTOR') });
+const cariPT = ambil('cariPT');
+let sek = kenaliSektor('pertambangan batubara', 'Perjanjian kerja waktu tertentu operator alat berat di site tambang, roster 10/4, lembur');
+check('mining is recognised from the planner name', sek && sek.n === 'pertambangan', sek);
+check('mining gets its own search terms plus sector working time', sek.k.includes('keselamatan kerja pertambangan') && sek.k.includes('waktu kerja sektor usaha tertentu'), sek);
+sek = kenaliSektor('', 'PT Contoh Tambang. Pekerja ditempatkan di tambang nikel dan smelter. Upah dibayar bulanan.');
+check('sector is found in the document when the planner gives none', sek && sek.n === 'pertambangan', sek);
+check('oil and gas is recognised', kenaliSektor('minyak dan gas bumi', '').n === 'minyak dan gas bumi');
+check('electricity is recognised', kenaliSektor('pembangkit listrik', '').n === 'ketenagalistrikan');
+check('"energi" alone gets both energy sub-sectors', kenaliSektor('energi', '').k.includes('minyak gas bumi'));
+sek = kenaliSektor('perkebunan sawit', 'pekerja kebun');
+check('an unlisted sector keeps its name and the sector working-time search', sek.n === 'perkebunan sawit' && sek.k.join() === 'waktu kerja sektor usaha tertentu', sek);
+check('no sector for a plain question', kenaliSektor('', 'Apa bedanya wanprestasi dan perbuatan melawan hukum?') === null);
+check('one passing mention in a document is not enough', kenaliSektor('', 'Pembayaran lewat transfer, listrik kantor ditanggung pemberi kerja.') === null);
+check('company name is read from the document', cariPT('Perjanjian ini dibuat antara PT Bara Nusantara Jaya, berkedudukan di Samarinda, dan pekerja.') === 'PT Bara Nusantara Jaya', cariPT('Perjanjian ini dibuat antara PT Bara Nusantara Jaya, berkedudukan di Samarinda, dan pekerja.'));
+check('no company name when none is written', cariPT('Saya bekerja di tambang.') === '');
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

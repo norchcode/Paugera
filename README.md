@@ -239,6 +239,18 @@ For each question, the app:
 7. **Audits the citations in code.** Citations that do not match an article
    the app actually read are flagged, and unverified texts are marked.
 
+**Industry sectors.** When the question or an attached document points to a
+regulated sector (mining, oil and gas, electricity, geothermal or energy in
+general), the app also searches for that sector's own rules, such as mining
+work safety or working-time rules for certain business sectors, next to the
+general labour law. It also picks up the company name (for example
+"PT ...") from the document. The detected sector and company are shown in
+the "Dasar hukum" panel, so a wrong guess is easy to spot, and they carry
+over to follow-up questions. The company is read only from what you type or
+attach: the app does not look companies up on the web. Some sector rules,
+such as Kepmenakertrans 234/2003 on working time in the energy and mineral
+sector, are not in Pasal.id yet, so the app cannot cite them.
+
 The answer shows clickable citations and a "Dasar hukum" (legal basis)
 panel. The app can also search regulations and Constitutional Court (MK)
 decisions directly, export to Word, and read PDF, DOCX and TXT attachments.
