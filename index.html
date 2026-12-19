@@ -109,6 +109,7 @@ table{border-collapse:collapse;width:100%;font:15px/1.5 var(--sans)}th,td{text-a
 .risk{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font:500 15px/1.4 var(--sans)}.risk i{flex:0 1 180px;min-width:90px;height:6px;border-radius:3px;background:var(--sorot);overflow:hidden}.risk i b{display:block;height:100%;border-radius:3px;background:var(--k)}.risk+p{margin-top:4px;font-family:var(--sans)}
 .gagal{margin-top:12px;display:grid;gap:14px;justify-items:start}.kosong{color:var(--mut);font:400 18px/1.5 var(--baca);max-width:52ch}
 
+.col>.su{justify-self:end;margin-top:-24px;min-height:32px;padding:0 6px;font-size:14px;border-radius:10px}.col>.su:hover{color:var(--aksen)}
 /* Dasar hukum */
 #berkas{height:100%;overflow:auto;position:fixed;inset:0 0 0 auto;width:min(430px,100vw);background:var(--card);z-index:10;animation:kanan .26s cubic-bezier(.2,.8,.2,1)}
 #berkas>header{position:sticky;top:0;background:inherit;padding:10px 12px 8px 24px;display:flex;align-items:center;z-index:1;flex:none}#berkas>header h2{flex:1;font-size:27px}#bisi{padding:0 24px 32px}
@@ -631,7 +632,7 @@ const judulBar=()=>{const k=cur,isi=lihat==='tanya'&&!!k?.m.length,h=$('#judulH'
 const gPers=()=>{const s=setelan.persona,p=P[s];$$('#pers button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===s));$('#persK').innerHTML=p?`<span>${X(p.d)}.</span><button type="button" class="lnk" data-a="contoh">Pakai contoh pertanyaan</button>`:'<span>Boleh dilewati, Paugera akan memilihkan yang sesuai.</span>';$('#siapa').innerHTML=p?`${med(s)}<span>Dijawab ${pendek(s)}</span>`:'<span>Dijawab otomatis</span>'};
 const gambarTanya=()=>{const k=cur,c=$('#col'),awal=!k?.m.length;$('#app').classList.toggle('awal',awal&&lihat==='tanya');
 if(awal){c.innerHTML='';$('#tipA').innerHTML=gTip()}
-else c.innerHTML=gTip()+k.m.map((m,i)=>m.r==='u'?`<div class="u${m.t.length>240?' pj':''}">${m.x?`<span class="cmd">/${X(m.x)}</span> `:''}${X(m.t)}${m.f?`<span class="att">Lampiran: ${X(m.f)}</span>`:''}</div>`:gA(m,i,i===k.m.length-1)).join('');
+else c.innerHTML=gTip()+k.m.map((m,i)=>m.r==='u'?`<div class="u${m.t.length>240?' pj':''}">${m.x?`<span class="cmd">/${X(m.x)}</span> `:''}${X(m.t)}${m.f?`<span class="att">Lampiran: ${X(m.f)}</span>`:''}</div><button type="button" class="lnk su" data-a="salinU" data-i="${i}" aria-label="Salin pesan Anda">Salin</button>`:gA(m,i,i===k.m.length-1)).join('');
 judulBar();gPers();tombol();gambarBerkas();if(!awal)bawah(true)};
 const bawah=p=>{const l=$('#log');if(p||l.scrollHeight-l.scrollTop-l.clientHeight<160)l.scrollTop=l.scrollHeight};
 const segar=k=>{if(cur!==k||!run)return;const e=$('#col').lastElementChild,i=k.m.length-1;if(e?.classList.contains('a')){e.outerHTML=gA(run.a,i,true);bawah()}};
@@ -717,6 +718,7 @@ const doc=new D.Document({creator:'Paugera',title:k.j,styles:{default:{document:
 ...(a.au?.length?[new D.Paragraph({text:'Hasil pemeriksaan sumber',heading:D.HeadingLevel.HEADING_1,spacing:{before:300}}),...a.au.map(x=>G('–  '+x[1]))]:[]),new D.Paragraph({text:'Sumber',heading:D.HeadingLevel.HEADING_1,spacing:{before:300}}),...a.src.flatMap((s,i)=>[G(`[${i+1}] ${s.k==='mk'?`Putusan MK ${s.c}${s.lb?` (${s.lb})`:''}`:`${s.lb||'Pasal '+s.p}, ${s.c} (${STAT[s.s]||'status belum tercatat'}${s.k==='c'?', baru cuplikan':''})`}`,{bold:true}),...s.t.split('\n').filter(Boolean).map(x=>G(x)),G(s.u||'',{italics:true})]),G('Dokumen ini disusun dengan bantuan AI dan berisi informasi hukum umum. Untuk perkara yang sedang berjalan, sebaiknya tetap berkonsultasi dengan advokat.',{italics:true})]}]});
 await dl.save({filename:(k.j.replace(/[^\p{L}\p{N} -]/gu,'').trim()||'paugera')+'.docx',data:await D.Packer.toBlob(doc)});toast('Berkas Word sudah siap disimpan.')}
 catch(e){if(e?.code==='declined')return;toast(e?.code==='rate_limited'?'Masih ada berkas lain yang menunggu disimpan.':'Berkas Word gagal dibuat. Anda bisa memakai Salin.')}};
+const keClip=async t=>{try{await navigator.clipboard.writeText(t);return true}catch{const a=document.createElement('textarea');a.value=t;a.setAttribute('readonly','');a.style.cssText='position:fixed;opacity:0';document.body.append(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch{}a.remove();return ok}};
 const salin=async t=>{try{await navigator.clipboard.writeText(t);toast('Sudah disalin.')}catch{toast('Peramban Anda tidak mengizinkan penyalinan.')}};
 
 // Kirim
@@ -744,7 +746,8 @@ hapusK:b=>{const id=b.dataset.v;if(run?.k.id===id){toast('Percakapan ini masih d
 sitasi:b=>{pilihMsg=msg(b)[0];laci('pb','#tutupB');gambarBerkas(+b.dataset.i);$$('.md .c.on').forEach(x=>x.classList.remove('on'));b.classList.add('on')},
 dasar:b=>{pilihMsg=msg(b)[0];gambarBerkas();laci('pb','#tutupB')},
 salin:b=>{const[a]=msg(b);salin(a.t.replace(/\[\[(\d+)\]\]/g,' [$1]').replace(/\*\*/g,'')+'\n\nSumber:\n'+a.src.map((s,i)=>`[${i+1}] ${s.lb||'Pasal '+s.p}, ${s.c}. ${s.u||''}`).join('\n'))},
-word:b=>{const[a,q]=msg(b);unduhWord(a,q,cur)},ulang,lanjut:b=>kirim(b.textContent),
+word:b=>{const[a,q]=msg(b);unduhWord(a,q,cur)},
+salinU:async b=>{const m=cur?.m[+b.dataset.i];if(!m||m.r!=='u')return;if(!await keClip((m.x?'/'+m.x+' ':'')+m.t)){toast('Peramban Anda tidak mengizinkan penyalinan.');return}b.textContent='Tersalin';$('#ucap').textContent='Pesan Anda sudah disalin';clearTimeout(b._t);b._t=setTimeout(()=>{if(b.isConnected)b.textContent='Salin'},2000)},ulang,lanjut:b=>kirim(b.textContent),
 salinS:b=>{const s=srcDari(b.dataset.i);if(s)salin(`${s.lb||'Pasal '+s.p}, ${s.c}\n${s.t}\n${s.u||''}`)},
 simpanS:b=>{const s=srcDari(b.dataset.i);if(!s)return;const id=s.id+'_'+s.p,i=simpanan.findIndex(x=>x[0]===id);if(i>=0){simpanan.splice(i,1);buang('simpanan',id);toast('Pasal ini sudah dihapus dari simpanan.')}else{const d={id:s.id,c:s.c,j:s.j,p:s.p,t:s.t,u:s.u||'',v:s.v,s:s.s,b:s.b||'',at:Date.now()};simpanan.unshift([id,d]);simpan('simpanan',id,d);toast('Pasal ini sudah disimpan.')}b.textContent=i>=0?'Simpan':'Tersimpan';if(lihat==='telusur'&&tab==='simpan')gTelusur()},
 bacaS:async b=>{const m=pilihMsg,i=+b.dataset.i-1,s=m?.src[i];if(!s)return;b.disabled=true;try{const o=await bacaPasal(await periksa(s.id),[s.p]);if(o.src[0]&&GANDA.test(s.c)&&!cocok(o.src[0].t,s.t))toast('Nomor pasal di undang-undang ini ada yang berulang, dan teks yang diterima ternyata pasal lain. Silakan buka langsung di Pasal.id.');else if(o.src[0]){m.src[i]=o.src[0];if(cur)simpanK(cur);gambarBerkas(i+1)}else toast(o.habis?`Kuota baca hari ini sudah habis dan baru penuh lagi dalam ${reset()}.`:'Teksnya tidak ditemukan.')}catch(e){toast(pesanGagal(e))}b.disabled=false},
