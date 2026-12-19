@@ -610,6 +610,37 @@ async function main() {
       D.child.kill();
     }
 
+    // Di balik proxy HTTPS yang tidak meneruskan Host asli
+    const PUB = 'https://8787-contoh.instabox.tech';
+    const E = await startServer({ ...baseEnv, PUBLIC_ORIGIN: ` ${PUB}/ , https://kedua.example` });
+    const F = await startServer({ ...baseEnv, TRUST_PROXY: 'true' });
+    try {
+      r = await request(a, 'GET', '/api/status', { headers: { Origin: PUB } });
+      check('default: proxied Origin without PUBLIC_ORIGIN -> 403', r.status === 403 && r.json.error.code === 'forbidden_origin', r.json);
+      r = await request(E.port, 'POST', '/api/llm', { headers: { Origin: PUB }, body: { prompt: 'hai' } });
+      check('PUBLIC_ORIGIN allows that Origin (trailing slash/space ok)', r.status === 200 && r.json.text === 'Halo dari gpt-test', r.json);
+      r = await request(E.port, 'GET', '/api/status', { headers: { Origin: 'https://kedua.example' } });
+      check('PUBLIC_ORIGIN accepts a comma-separated second origin', r.status === 200, r.json);
+      r = await request(E.port, 'GET', '/api/status', { headers: { Origin: 'http://8787-contoh.instabox.tech' } });
+      check('PUBLIC_ORIGIN is exact (http vs https differs) -> 403', r.status === 403, r.json);
+      r = await request(E.port, 'GET', '/api/status', { headers: { Origin: 'https://evil.example' } });
+      check('PUBLIC_ORIGIN set: other Origin still 403', r.status === 403, r.json);
+      r = await request(E.port, 'GET', '/api/status', { headers: { Origin: `http://127.0.0.1:${E.port}` } });
+      check('PUBLIC_ORIGIN set: same-host Origin still allowed', r.status === 200, r.json);
+      check('startup line lists the public origin', E.output().includes(PUB), E.output());
+      r = await request(a, 'GET', '/api/status', { headers: { Origin: 'https://proxy.example', 'X-Forwarded-Host': 'proxy.example' } });
+      check('X-Forwarded-Host ignored without TRUST_PROXY -> 403', r.status === 403, r.json);
+      r = await request(F.port, 'GET', '/api/status', { headers: { Origin: 'https://proxy.example', 'X-Forwarded-Host': 'proxy.example' } });
+      check('TRUST_PROXY=true honours X-Forwarded-Host', r.status === 200, r.json);
+      r = await request(F.port, 'GET', '/api/status', { headers: { Origin: 'https://evil.example', 'X-Forwarded-Host': 'proxy.example' } });
+      check('TRUST_PROXY=true: mismatched Origin still 403', r.status === 403, r.json);
+    } finally {
+      for (const s of [E, F]) {
+        s.child.removeAllListeners('exit');
+        s.child.kill();
+      }
+    }
+
     const logs = A.output() + B.output() + C.output();
     check('server logs contain no keys, tokens or prompts', !/test-key|bad-key|ant-key|good-token|wanprestasi|Apa itu/.test(logs), logs);
   } finally {

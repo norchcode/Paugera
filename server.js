@@ -96,6 +96,23 @@ const PASAL_MCP_URL = env('PASAL_MCP_URL') || 'https://mcp.pasal.id/mcp';
 const PORT = parseInt(env('PORT'), 10) || 8787;
 const HOST = env('HOST') || '127.0.0.1';
 const ALLOW_BROWSER_SETTINGS = boolEnv('ALLOW_BROWSER_SETTINGS', true);
+// Alamat publik yang boleh memanggil API ini, misalnya bila server berada di balik
+// proxy HTTPS yang tidak meneruskan Host asli. Dipisah koma: https://a.example,https://b.example
+const PUBLIC_ORIGINS = new Set(
+  env('PUBLIC_ORIGIN')
+    .split(',')
+    .map((x) => {
+      try {
+        const u = new URL(x.trim());
+        return /^https?:$/.test(u.protocol) ? u.origin : '';
+      } catch {
+        return '';
+      }
+    })
+    .filter(Boolean)
+);
+// Hanya bila server memang di balik proxy tepercaya: cocokkan Origin dengan X-Forwarded-Host.
+const TRUST_PROXY = boolEnv('TRUST_PROXY', false);
 
 const BODY_LIMIT = 4 * 1024 * 1024;
 const INDEX_FILE = path.join(__dirname, 'index.html');
@@ -706,15 +723,25 @@ function serveIndex(res) {
   });
 }
 
-// Tolak permintaan lintas situs: Origin (bila ada) harus sama host-nya dengan Host.
+// Tolak permintaan lintas situs: Origin (bila ada) harus sama host-nya dengan Host,
+// atau tercantum di PUBLIC_ORIGIN, atau (dengan TRUST_PROXY=true) sama dengan X-Forwarded-Host.
 function originAllowed(req) {
   const origin = req.headers.origin;
   if (origin === undefined) return true;
+  let u;
   try {
-    return new URL(origin).host === String(req.headers.host || '');
+    u = new URL(origin);
   } catch {
     return false;
   }
+  if (!/^https?:$/.test(u.protocol)) return false;
+  if (PUBLIC_ORIGINS.has(u.origin)) return true;
+  if (u.host === String(req.headers.host || '')) return true;
+  if (TRUST_PROXY) {
+    const fwd = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
+    if (fwd && u.host === fwd) return true;
+  }
+  return false;
 }
 
 function isJson(req) {
@@ -795,7 +822,9 @@ if (require.main === module) server.listen(PORT, HOST, () => {
   const shownHost = HOST.includes(':') ? `[${HOST}]` : HOST;
   const llm = llmReady(LLM_ENV) ? `ya (${LLM_ENV.provider})` : 'belum';
   console.log(
-    `Paugera berjalan di http://${shownHost}:${PORT} — LLM: ${llm}, Pasal.id: ${PASAL_TOKEN ? 'ya' : 'belum'}`
+    `Paugera berjalan di http://${shownHost}:${PORT} — LLM: ${llm}, Pasal.id: ${PASAL_TOKEN ? 'ya' : 'belum'}` +
+      (PUBLIC_ORIGINS.size ? `, alamat publik: ${[...PUBLIC_ORIGINS].join(', ')}` : '') +
+      (TRUST_PROXY ? ', TRUST_PROXY aktif' : '')
   );
 });
 

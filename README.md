@@ -202,6 +202,8 @@ default. Variables already set in your shell environment win over `.env`.
 | `PASAL_MCP_URL` | `https://mcp.pasal.id/mcp` | Pasal.id MCP endpoint (Streamable HTTP). |
 | `HOST` | `127.0.0.1` | Address the server listens on. |
 | `PORT` | `8787` | Port the server listens on. |
+| `PUBLIC_ORIGIN` | (empty) | Comma-separated browser origins allowed to call the API, such as `https://8787-yourbox.example.com`, for a server behind an HTTPS proxy or tunnel that doesn't pass the original `Host`. Scheme, host and port must match exactly. |
+| `TRUST_PROXY` | `false` | Also accept an origin that matches the `X-Forwarded-Host` header. Turn on only behind a proxy you control. |
 | `ALLOW_BROWSER_SETTINGS` | `true` | Accept provider, base URL, model, key and Pasal.id token sent from the browser. `0`, `false`, `no` or `off` turns it off. |
 
 ### Server routes
@@ -265,7 +267,8 @@ Compliance Officer and Hakim Ad Hoc.
   the libraries the page loads from CDNs. On a shared computer, prefer
   `.env` over Pengaturan for keys.
 - The server rejects cross-site requests: if a request has an `Origin`
-  header, its host must match the `Host` header.
+  header, its host must match the `Host` header, unless that origin is listed
+  in `PUBLIC_ORIGIN` (see below).
 - **Do not expose the server to a network as it is.** Anyone who can reach
   it can spend your API credit and your Pasal.id quota. With
   `ALLOW_BROWSER_SETTINGS=true`, they can also make the server call any URL
@@ -273,8 +276,17 @@ Compliance Officer and Hakim Ad Hoc.
   - set `ALLOW_BROWSER_SETTINGS=false`
   - put it behind your own login, for example a reverse proxy with
     authentication and HTTPS
-  - make the proxy pass the original `Host` header, or the cross-site check
-    will reject requests from the browser
+  - tell the server its public address. Many HTTPS proxies and tunnels (for
+    example a cloud sandbox's port URL) don't pass the original `Host`
+    header, so the cross-site check rejects every browser request with
+    "Server Paugera menolak permintaan dari alamat ini". Set
+    `PUBLIC_ORIGIN` to the exact address you open in the browser, for
+    example `PUBLIC_ORIGIN=https://8787-yourbox.example.com`. Several
+    addresses can be separated by commas.
+  - or, only if a proxy you control sets `X-Forwarded-Host`, set
+    `TRUST_PROXY=true` so the server matches the origin against that header
+    instead. Don't turn this on when clients can reach the server directly,
+    because they could send that header themselves.
 - Never commit `.env`. It is already in `.gitignore`.
 
 ## Tests
