@@ -85,7 +85,7 @@ main>section{flex:1;min-height:0}
 #pers button[aria-pressed=true]{background:var(--navy);color:var(--navyt)}#pers button[aria-pressed=true] .med{color:var(--navyt)}
 #persK{min-height:36px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:0 12px;font-size:15px;color:var(--mut);text-align:center}#persK .lnk{color:var(--aksen)}
 .awal #pilih{padding-top:22px;display:grid;gap:6px}.app:not(.awal) #pilih{order:-1;display:none}.app.sp:not(.awal) #pilih{display:block;padding:8px 0 12px;animation:naik .2s}.app:not(.awal) #persK{display:none}
-@media(min-height:640px){.awal #v-tanya{position:relative}.awal #foot{position:absolute;inset:auto 16px max(16px,env(safe-area-inset-bottom,0px))}}
+/* Kaki halaman ikut alur dokumen: di layar tinggi terdorong ke bawah, di layar pendek tetap di bawah teks persona, tidak pernah menumpuk */.awal #v-tanya{justify-content:flex-start}.awal #v-tanya::before{content:'';flex:1 1 0}.awal #form{flex:1 0 auto}.awal #foot{margin-top:auto;padding-top:18px}.app.awal #v-tanya{padding-bottom:0}
 #foot{font-size:14px;line-height:1.4;color:var(--mut);text-align:center;text-wrap:balance;padding-top:10px}
 .drop .komp{box-shadow:0 0 0 2px var(--aksen)}
 
