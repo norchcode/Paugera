@@ -252,6 +252,15 @@ attach: the app does not look companies up on the web. Some sector rules,
 such as Kepmenakertrans 234/2003 on working time in the energy and mineral
 sector, are not in Pasal.id yet, so the app cannot cite them.
 
+**Omnibus laws.** Laws such as UU 6/2023 (Cipta Kerja) contain the same
+article number many times, once inside each amending article. When Pasal.id
+reports such a collision, the app reads the copy whose chapter fits the
+question (for a labour question, the one inside Pasal 81, BAB IV
+Ketenagakerjaan). If that amending article does not touch the requested
+article, the app reads it from the law being amended (for example UU 13/2003
+Pasal 85) instead. The source panel says which container or base law each
+text came from.
+
 **Dropped connections.** If the connection drops while an answer is being
 written (for example a proxy closes it or the server restarts), the app
 keeps the text that already arrived and picks up from there by itself, up

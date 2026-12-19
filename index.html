@@ -374,28 +374,39 @@ const keSrc=(h,s,x={})=>({k:'p',id:h.id,c:h.c,j:h.j,s:h.s,v:h.v?1:0,p:s.p,t:s.t,
 // read_law tidak selalu mengirim pasal_number, jadi nomor pasal diambil dari label, misalnya "Pasal 27A"
 /*uji:noPasal*/const noPasal=(s,kuh)=>{const n=s?.pasal_number||(String(s?.label||'').match(/^\s*Pasal\s+(\d+[A-Za-z]{0,3})\b/i)||[])[1]||'';return n?(kuh?String(n).toLowerCase():String(n).toUpperCase()):''};
 // Pasal.id menerima paling banyak 6 butir per selektor; butir berjauhan digabung menjadi rentang supaya cukup satu panggilan
-/*uji:pilihSel*/const pilihSel=(a,ganda)=>{if(ganda)return a.slice(0,6).map(n=>'pasal '+n).join(', ');const lain=[...new Set(a.filter(x=>!/^\d+$/.test(x)))],g=[];for(const v of[...new Set(a.filter(x=>/^\d+$/.test(x)).map(Number))].sort((x,y)=>x-y)){const l=g.at(-1);if(l&&v===l[1]+1)l[1]=v;else g.push([v,v])}while(g.length+lain.length>6&&g.length>1){let b=1;for(let i=2;i<g.length;i++)if(g[i][0]-g[i-1][1]<g[b][0]-g[b-1][1])b=i;g[b-1][1]=g[b][1];g.splice(b,1)}return[...g.map(([x,y])=>y>x?`pasal ${x}-${y}`:`pasal ${x}`),...lain.slice(0,Math.max(0,6-g.length)).map(x=>'pasal '+x)].join(', ')};
+/*uji:pilihSel*/const pilihSel=(a,ganda)=>{if(ganda)return a.slice(0,6).map(n=>/>/.test(n)?n:'pasal '+n).join(', ');const lain=[...new Set(a.filter(x=>!/^\d+$/.test(x)))],g=[];for(const v of[...new Set(a.filter(x=>/^\d+$/.test(x)).map(Number))].sort((x,y)=>x-y)){const l=g.at(-1);if(l&&v===l[1]+1)l[1]=v;else g.push([v,v])}while(g.length+lain.length>6&&g.length>1){let b=1;for(let i=2;i<g.length;i++)if(g[i][0]-g[i-1][1]<g[b][0]-g[b-1][1])b=i;g[b-1][1]=g[b][1];g.splice(b,1)}return[...g.map(([x,y])=>y>x?`pasal ${x}-${y}`:`pasal ${x}`),...lain.slice(0,Math.max(0,6-g.length)).map(x=>'pasal '+x)].join(', ')};
 // Satu panggilan baca untuk banyak pasal dalam satu peraturan; pasal yang sudah pernah dibaca tidak memakai kuota
 const cocok=(t,cup)=>{const w=(cup||'').split(' — ').at(-1).replace(/…/g,'').trim().slice(0,40);return w.length>11&&t.replace(/\s+/g,' ').includes(w)};
 const GANDA=/^(UU 6\/2023|PERPPU 2\/2022|UU 11\/2020)$/;
-const bacaPasal=async(h,daftar,{signal,paksa,mentah}={})=>{daftar=daftar.map(n=>/^KUHPERDATA/.test(h.c)?n.toLowerCase():n.toUpperCase());const g=await gudang(h.id),ada=[],kurang=[];
-for(const n of daftar){const c=g.p[n];if(!paksa&&c&&Date.now()-c.at<14*HARI&&(c.e||'asli')===(h.kon?'terkini':'asli'))ada.push(keSrc(h,{...c,p:n}));else kurang.push(n)}
+// Undang-undang omnibus memuat nomor pasal yang sama berkali-kali, satu di tiap pasal pengubah (wadah).
+// Pasal.id memberi daftar selektor berlingkup (collision_warning); pilih wadah yang temanya cocok dengan pertanyaan.
+/*uji:pilihWadah*/const pilihWadah=(daftar,topik)=>{const t=' '+String(topik||'').toLowerCase().replace(/cipta kerja/g,' ')+' ',UMUM=/^(peningkatan|kegiatan|kemudahan|ketentuan|pengaturan|lainnya|tentang|beberapa|berusaha)$/,TEMA=[[/(kerja|buruh|upah|pesangon|lembur|cuti|\bphk\b|karyawan|pegawai|ketenagakerjaan|pkwt|alih daya|outsourcing|istirahat|shift|roster)/,'ketenagakerjaan'],[/(koperasi|umkm|usaha mikro|usaha kecil)/,'koperasi'],[/(investasi|penanaman modal)/,'investasi'],[/(perpajakan|\bpajak)/,'perpajakan']];let best=null,bs=0;for(const x of daftar||[]){const w=String(x.w||x.container||'').toLowerCase();let n=0;for(const k of w.split(/[^a-z]+/))if(k.length>5&&!UMUM.test(k)&&t.includes(k.slice(0,7)))n+=2;for(const[re,kat]of TEMA)if(re.test(t)&&w.includes(kat))n+=3;if(n>bs){bs=n;best=x}}return best?{sel:String(best.sel||best.selector),w:String(best.w||best.container||'')}:null};
+// "Pasal 81 (BAB IV — KETENAGAKERJAAN)" menjadi selektor "bab IV > pasal 81" untuk membaca kalimat pembuka pasal pengubah itu
+/*uji:selWadah*/const selWadah=w=>{const m=String(w||'').match(/^\s*Pasal\s+(\d+[A-Z]{0,2})\s*\(\s*BAB\s+([IVXLCDM]+)\b/i);return m?`bab ${m[2].toUpperCase()} > pasal ${m[1]}`:''};
+// Kalimat pembuka pasal pengubah menyebut peraturan induknya: "Beberapa ketentuan dalam Undang-Undang Nomor 13 Tahun 2003 ... diubah"
+/*uji:indukTeks*/const indukTeks=t=>{const m=String(t||'').slice(0,800).match(/(Peraturan Pemerintah Pengganti Undang-Undang|Undang-Undang|Peraturan Pemerintah)\s+Nomor\s+(\d+)\s+Tahun\s+(\d{4})/i);if(!m)return'';const j=m[1].toLowerCase();return`${j.startsWith('peraturan pemerintah pengganti')?'PERPPU':j.startsWith('peraturan')?'PP':'UU'} ${m[2]}/${m[3]}`};
+/*uji:ketWadah*/const ketWadah=(w,c,ind)=>{const m=String(w||'').match(/^\s*(Pasal\s+\S+)\s*\((.+)\)\s*$/);return(m?`Di dalam ${m[1]} ${c} (${m[2]})`:`Di dalam ${c}, ${w}`)+(ind?`, yang mengubah ${ind}`:'')};
+const bacaPasal=async(h,daftar,{signal,paksa,mentah}={})=>{daftar=daftar.map(n=>/>/.test(n)?n.toLowerCase().replace(/\s+/g,' ').trim():/^KUHPERDATA/.test(h.c)?n.toLowerCase():n.toUpperCase());const g=await gudang(h.id),ada=[],kurang=[];
+for(const n of daftar){const c=g.p[n];if(!paksa&&c&&Date.now()-c.at<14*HARI&&(c.e||'asli')===(h.kon?'terkini':'asli'))ada.push(keSrc(h,{...c,p:c.n||n}));else kurang.push(n)}
 if(!kurang.length&&!mentah){catat('h');return{src:ada,baca:0,kurang:[]}}
 await kuotaSiap;if(sisa()<1)return{src:ada,baca:0,kurang,habis:true};
 if(signal?.aborted)throw{code:'cancelled'};catat('n');let r;const sel=mentah||pilihSel(kurang,GANDA.test(h.c)),kuh=/^KUHPERDATA/.test(h.c);
 try{r=await alat('read_law',{law:String(h.id),selector:sel,max_chars:100000,...(h.kon?{versi:'terkini'}:{})},{signal,stale:paksa?0:6*HARI,ulang:false})}
 catch(e){if(PRA.includes(e.code)&&e.code!=='cancelled')catat('n',-1);else if(e.code==='tool_error'&&/kuota|quota|harian|per hari|daily|batas.{0,30}300/i.test(e.message||'')){tulisHari({hab:1});return{src:ada,baca:0,kurang,habis:true}}throw e}
 let baca=1;if(r.cache){aku.n=Math.max(0,aku.n-1);catat('h');baca=0}
-const d={...(r.d||{})},secs=[...(d.sections||[])];if(d.law?.source)h.v=!!d.law.source.verified;
+const d={...(r.d||{})},secs=[...(d.sections||[])],tabrak=[...(d.collision_warning||[])];if(d.law?.source)h.v=!!d.law.source.verified;
 // Jawaban yang terpotong punya kursor; ikuti paling banyak 3 halaman selama pasal yang diminta belum lengkap
-for(let hal=0;hal<3&&d.truncated&&(d.next_cursor||d.cursor);hal++){const ada_=new Set(secs.map(x=>noPasal(x,kuh)).filter(Boolean));if(!mentah&&kurang.every(n=>ada_.has(n)))break;if(sisa()<1||signal?.aborted)break;catat('n');
-try{const r2=await alat('read_law',{law:String(h.id),selector:sel,cursor:String(d.next_cursor||d.cursor),max_chars:100000,include_law_metadata:false,...(h.kon?{versi:'terkini'}:{})},{signal,stale:paksa?0:6*HARI,ulang:false});const d2=r2.d||{};if(r2.cache){aku.n=Math.max(0,aku.n-1);catat('h')}else baca++;secs.push(...(d2.sections||[]));d.truncated=d2.truncated;d.next_cursor=d2.next_cursor||d2.cursor;d.cursor=null}
+for(let hal=0;hal<3&&d.truncated&&(d.next_cursor||d.cursor);hal++){const ada_=new Set(secs.map(x=>noPasal(x,kuh)).filter(Boolean)),tb_=new Set(tabrak.map(w=>noPasal({label:'Pasal '+(w?.pasal||'')},kuh)));if(!mentah&&kurang.every(n=>ada_.has(n)||tb_.has(n)))break;if(sisa()<1||signal?.aborted)break;catat('n');
+try{const r2=await alat('read_law',{law:String(h.id),selector:sel,cursor:String(d.next_cursor||d.cursor),max_chars:100000,include_law_metadata:false,...(h.kon?{versi:'terkini'}:{})},{signal,stale:paksa?0:6*HARI,ulang:false});const d2=r2.d||{};if(r2.cache){aku.n=Math.max(0,aku.n-1);catat('h')}else baca++;secs.push(...(d2.sections||[]));tabrak.push(...(d2.collision_warning||[]));d.truncated=d2.truncated;d.next_cursor=d2.next_cursor||d2.cursor;d.cursor=null}
 catch(e){catat('n',-1);if(e?.code==='cancelled')throw e;break}}
-const minta=new Set(kurang);let bab='';const baru=secs.filter(s=>{if(s.kind==='bab')bab=[s.label,s.heading].filter(Boolean).join(', ');s.bb=bab;s.pn=noPasal(s,kuh);return s.content_text&&(mentah||(s.pn?minta.has(s.pn):s.kind!=='pasal'&&!/^pasal\b/i.test(s.label||'')))}).map(s=>({p:s.pn,l:s.label,t:s.content_text,b:s.bb,u:s.pasal_url||h.u,at:Date.now(),e:h.kon?'terkini':'asli'}));
-for(const s of baru)if(s.p)g.p[s.p]={t:s.t,b:s.b,u:s.u,at:s.at,e:s.e};
+// Selektor berlingkup ("pasal 81 > pasal 77") disimpan dengan kuncinya sendiri, tetapi dikutip sebagai Pasal 77
+const minta=new Set(kurang),lingkup=new Map(kurang.filter(n=>/>/.test(n)).map(n=>[noPasal({label:'Pasal '+n.split('>').at(-1).replace(/^\s*pasal\s*/,'')},kuh),n]));let bab='';const baru=secs.filter(s=>{if(s.kind==='bab')bab=[s.label,s.heading].filter(Boolean).join(', ');s.bb=bab;s.pn=noPasal(s,kuh);s.kk=lingkup.get(s.pn)||s.pn;return s.content_text&&(mentah||(s.pn?minta.has(s.kk):s.kind!=='pasal'&&!/^pasal\b/i.test(s.label||'')))}).map(s=>({p:s.pn,kk:s.kk,l:s.label,t:s.content_text,b:s.bb||(s.parent_bab?[s.parent_bab.label,s.parent_bab.heading].filter(Boolean).join(', '):''),u:s.pasal_url||h.u,at:Date.now(),e:h.kon?'terkini':'asli'}));
+for(const s of baru)if(s.p)g.p[s.kk]={t:s.t,b:s.b,u:s.u,at:s.at,e:s.e,...(s.kk!==s.p?{n:s.p}:{})};
+for(const w of tabrak){const n=noPasal({label:'Pasal '+(w?.pasal||'')},kuh),sl=(w?.scoped_selectors||[]).filter(x=>x?.selector).map(x=>({sel:String(x.selector),w:String(x.container||'')})).slice(0,12);if(n&&sl.length)(g.tb||(g.tb={}))[n]=sl}
+if(tabrak.length&&!baru.some(s=>s.p))simpan('teks',String(h.id),g);
 if(baru.some(s=>s.p)){Object.assign(g,{c:h.c,j:h.j});let k=Object.entries(g.p).sort((a,b)=>b[1].at-a[1].at);while(JSON.stringify(k).length>2e5)k.pop();g.p=Object.fromEntries(k);simpan('teks',String(h.id),g)}
-const dapat=new Set(baru.map(s=>s.p));
-return{src:[...ada,...baru.map(s=>keSrc(h,s,s.p?{}:{lb:s.l}))],baca,kurang:kurang.filter(n=>!dapat.has(n)),potong:!!d.truncated}};
+const dapat=new Set(baru.map(s=>s.kk));
+return{src:[...ada,...baru.map(({kk,...s})=>keSrc(h,s,s.p?{}:{lb:s.l}))],baca,kurang:kurang.filter(n=>!dapat.has(n)),potong:!!d.truncated}};
 
 const hukumDari=x=>({id:x.law_id,c:x.citation||'',j:x.law_title||x.full_title||'',s:x.status||'',u:x.law_url||'',v:x.source?.verified?1:0});
 const periksa=async(id,signal)=>{const{d}=await alat('get_law_context',{law:String(id),detail:'summary'},{signal});if(!d?.law)throw{src:'mcp',code:'tool_error',message:'peraturannya tidak ditemukan'};
@@ -579,7 +590,24 @@ ket(s,rencana.map(r=>`${r.h.c} ${rangkai(r.n)}`).join('; ')||'Tidak ada pasal ya
 
 if(rencana.length){s=langkah('Membaca isi pasalnya');let hab=false,gagal=0,rujuk=0;const hilang=a.hilang=[];
 const cuplik=(h,d)=>{for(const n of d)if(h.hit.has(n))a.src.push({k:'c',id:h.id,c:h.c,j:h.j,s:h.s,v:0,p:n,t:h.hit.get(n),u:`${h.u}#pasal-${n}`})},luput=(h,d)=>{const x=d.filter(n=>!h.hit.has(n));if(x.length)hilang.push(h.c+' '+rangkai(x))};
-const satu=async(r,inti)=>{const o=await bacaPasal(r.h,r.n,{signal});a.baca+=o.baca;if(GANDA.test(r.h.c))o.src=o.src.filter(x=>cocok(x.t,r.h.hit.get(x.p))||!o.kurang.push(x.p));a.src.push(...o.src);if(o.habis)hab=true;cuplik(r.h,o.kurang);if(inti)luput(r.h,o.kurang);
+// Omnibus: baca pasal di wadah yang temanya cocok; bila wadah itu tidak memuat pasalnya, baca dari peraturan induk yang diubahnya
+const topik=[q.t,arr(peta?.kueri).join(' '),peta?.judul||'',a.sek?.n||''].join(' ');
+const induk=async(h,w)=>{const sel=selWadah(w);if(!sel)return null;const g=await gudang(h.id);g.ind=g.ind||{};if(sel in g.ind)return g.ind[sel];if(sisa()<1)return null;
+catat('n');let r;try{r=await alat('read_law',{law:String(h.id),selector:sel,max_chars:1000,include_law_metadata:false},{signal,stale:30*HARI,ulang:false})}catch(e){catat('n',-1);if(FATAL(e))throw e;return null}
+if(r.cache){aku.n=Math.max(0,aku.n-1);catat('h')}else a.baca++;const c=indukTeks((r.d?.sections||[]).find(x=>x.content_text)?.content_text);let hasil=null;
+if(c)try{const{d}=await alat('resolve_law',{reference:c},{signal});if(d?.resolved&&d.law?.law_id)hasil={id:d.law.law_id,c:d.law.citation||c}}catch(e){if(FATAL(e))throw e}
+g.ind[sel]=hasil;simpan('teks',String(h.id),g);return hasil};
+const omnibus=async(h,kurang)=>{const g=await gudang(h.id),pilih=[];let tanpa=[];
+for(const n of kurang){const b=pilihWadah(g.tb?.[n],topik+' '+(h.hit.get(n)||''));if(b)pilih.push({n,k:b.sel.toLowerCase().replace(/\s+/g,' ').trim(),w:b.w});else tanpa.push(n)}
+if(pilih.length){h.wd=h.wd||pilih[0].w;const o=await bacaPasal(h,pilih.map(x=>x.k),{signal});a.baca+=o.baca;if(o.habis)hab=true;
+const ind=await induk(h,pilih[0].w);for(const x of o.src){const y=pilih.find(z=>z.n===x.p);if(y)x.b=ketWadah(y.w,h.c,y.w===pilih[0].w?ind?.c:'')}a.src.push(...o.src);
+tanpa.push(...pilih.filter(y=>o.kurang.includes(y.k)).map(y=>y.n))}
+const w0=pilih[0]?.w||h.wd;if(tanpa.length&&w0&&!hab){const ind=await induk(h,w0);if(ind)try{const hb=await periksa(ind.id,signal),o=await bacaPasal(hb,tanpa,{signal});a.baca+=o.baca;if(o.habis)hab=true;
+const pw=(String(w0).match(/^\s*(Pasal\s+\S+)/)||[])[1]||w0;for(const x of o.src)x.b=`Teks ${hb.c}${hb.kon?' versi terkini':''}. ${pw} ${h.c} tidak memuat perubahan pasal ini.`;a.src.push(...o.src);const dapat=new Set(o.src.map(x=>x.p));tanpa=tanpa.filter(n=>!dapat.has(n))}catch(e){if(FATAL(e))throw e}}
+return tanpa};
+const satu=async(r,inti)=>{const ganda=GANDA.test(r.h.c),g0=ganda?await gudang(r.h.id):null,dulu=ganda?r.n.filter(n=>g0.tb?.[n.toUpperCase()]).map(n=>n.toUpperCase()):[],biasa=r.n.filter(n=>!dulu.includes(n.toUpperCase()));
+const o=biasa.length?await bacaPasal(r.h,biasa,{signal}):{src:[],baca:0,kurang:[]};a.baca+=o.baca;if(ganda)o.src=o.src.filter(x=>cocok(x.t,r.h.hit.get(x.p))||!o.kurang.push(x.p));a.src.push(...o.src);if(o.habis)hab=true;
+let kurang=[...o.kurang,...dulu];if(ganda&&kurang.length&&!hab)kurang=await omnibus(r.h,kurang);cuplik(r.h,kurang);if(inti)luput(r.h,kurang);
 ket(s,`${a.src.length} pasal sejauh ini, memakai ${a.baca} kuota`)};
 for(const r of rencana)try{await satu(r,1)}catch(e){if(FATAL(e))throw e;gagal++;cuplik(r.h,r.n);luput(r.h,r.n)}
 // Pasal yang dirujuk oleh pasal terbaca, masih dalam peraturan yang sama

@@ -132,5 +132,38 @@ check('a half word at the cut is dropped', potongKata('Menurut Pasal 77 ayat (2)
 check('text that ends on a space or full stop is kept whole', potongKata('Selesai. ') === 'Selesai. ' && potongKata('Selesai.') === 'Selesai.');
 check('a half citation at the cut is dropped', potongKata('lihat [[3') === 'lihat ');
 
+// Undang-undang omnibus (stand-in data from Pasal.id's real answer for UU 6/2023)
+const TABRAK_85 = [
+  { selector: 'pasal 34 > pasal 85', container: 'Pasal 34 (BAB III — PENINGKATAN EKOSISTEM INVESTASI DAN KEGIATAN BERUSAHA)' },
+  { selector: 'pasal 37 > pasal 85', container: 'Pasal 37 (BAB III — PENINGKATAN EKOSISTEM INVESTASI DAN KEGIATAN BERUSAHA)' },
+  { selector: 'pasal 58 > pasal 85', container: 'Pasal 58 (BAB III — PENINGKATAN EKOSISTEM INVESTASI DAN KEGIATAN BERUSAHA)' },
+  { selector: 'pasal 68 > pasal 85', container: 'Pasal 68 (BAB III — PENINGKATAN EKOSISTEM INVESTASI DAN KEGIATAN BERUSAHA)' },
+  { selector: 'bab V > pasal 85', container: 'BAB V — KEMUDAHAN, PELINDUNGAN, DAN PEMBERDAYAAN KOPERASI, USAHA MIKRO, KECIL, DAN MENENGAH' },
+];
+const TABRAK_77 = [
+  { selector: 'pasal 77', container: 'BAB III — PENINGKATAN EKOSISTEM INVESTASI DAN KEGIATAN BERUSAHA' },
+  { selector: 'pasal 34 > pasal 77', container: 'Pasal 34 (BAB III — PENINGKATAN EKOSISTEM INVESTASI DAN KEGIATAN BERUSAHA)' },
+  { selector: 'pasal 81 > pasal 77', container: 'Pasal 81 (BAB IV — KETENAGAKERJAAN)' },
+  { selector: 'bab V > pasal 77', container: 'BAB V — KEMUDAHAN, PELINDUNGAN, DAN PEMBERDAYAAN KOPERASI, USAHA MIKRO, KECIL, DAN MENENGAH' },
+];
+const pilihWadah = ambil('pilihWadah');
+const tanyaKerja = 'Berapa jam kerja maksimal dan apakah saya dapat upah lembur? waktu kerja lembur';
+let wd = pilihWadah(TABRAK_77, tanyaKerja);
+check('UU 6/2023 Pasal 77: a labour question picks the Pasal 81 (Ketenagakerjaan) container', wd && wd.sel === 'pasal 81 > pasal 77' && /KETENAGAKERJAAN/.test(wd.w), wd);
+check('UU 6/2023 Pasal 85: no container fits a labour question', pilihWadah(TABRAK_85, tanyaKerja) === null);
+check('a cooperative question picks the BAB V container', (pilihWadah(TABRAK_85, 'Bagaimana aturan koperasi dan UMKM?') || {}).sel === 'bab V > pasal 85');
+check('"Cipta Kerja" in the question alone does not mean labour', pilihWadah(TABRAK_77, 'Apa isi UU Cipta Kerja tentang perizinan bangunan gedung?') === null);
+check('no list, no container', pilihWadah(undefined, tanyaKerja) === null);
+const selWadah = ambil('selWadah');
+check('container label becomes a scoped selector for the amending article', selWadah('Pasal 81 (BAB IV — KETENAGAKERJAAN)') === 'bab IV > pasal 81');
+check('a chapter-level container has no amending article', selWadah('BAB V — KEMUDAHAN, PELINDUNGAN') === '');
+const indukTeks = ambil('indukTeks');
+check('base law is read from the amending article', indukTeks('Beberapa ketentuan dalam Undang-Undang Nomor 13 Tahun 2003 tentang Ketenagakerjaan (Lembaran Negara Republik Indonesia Tahun 2003 Nomor 39) diubah sebagai berikut:') === 'UU 13/2003');
+check('a Perppu or PP base law is named as such', indukTeks('Ketentuan dalam Peraturan Pemerintah Pengganti Undang-Undang Nomor 1 Tahun 2020 diubah') === 'PERPPU 1/2020' && indukTeks('Ketentuan dalam Peraturan Pemerintah Nomor 35 Tahun 2021 diubah') === 'PP 35/2021');
+check('no base law named, nothing returned', indukTeks('Pasal ini mengatur hal lain.') === '');
+const ketWadah = ambil('ketWadah');
+check('source note names the container and the base law', ketWadah('Pasal 81 (BAB IV — KETENAGAKERJAAN)', 'UU 6/2023', 'UU 13/2003') === 'Di dalam Pasal 81 UU 6/2023 (BAB IV — KETENAGAKERJAAN), yang mengubah UU 13/2003');
+check('scoped selectors pass through for omnibus laws', ambil('pilihSel')(['pasal 81 > pasal 77', '85'], true) === 'pasal 81 > pasal 77, pasal 85');
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
