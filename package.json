@@ -1,0 +1,16 @@
+{
+  "name": "paugera",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Paugera: aplikasi chat hukum Indonesia dengan LLM pilihan sendiri (API kompatibel OpenAI atau Anthropic) dan data peraturan dari Pasal.id (MCP).",
+  "license": "MIT",
+  "type": "commonjs",
+  "main": "server.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/run.js"
+  }
+}
