@@ -58,5 +58,18 @@ check('letter-suffixed pasal are kept', sel === 'pasal 5, pasal 27A, pasal 27B',
 sel = pilihSel(['1', '2', '3', '4', '5', '6', '7', '8'], true);
 check('omnibus mode lists single pasal, at most 6', items(sel) === 6 && !sel.includes('-'), sel);
 
+// Pesan lanjutan
+const LANJUT_RE = ambil('LANJUT_RE');
+const YA_RE = ambil('YA_RE');
+const sambung = ambil('sambung');
+for (const t of ['lanjutkan', 'Lanjutkan', 'baik, lanjutkan', 'Baik, lanjutkan.', 'ya lanjut', 'oke teruskan', 'lanjutkan jawabannya', 'continue', 'tolong lanjutkan dong', 'sambung'])
+  check(`"${t}" is a continuation`, LANJUT_RE.test(t));
+for (const t of ['Lanjutkan ke pasal 5 dong apa isinya?', 'Bagaimana kalau saya terus bekerja?', 'baik', 'apa itu pesangon'])
+  check(`"${t}" is not a bare continuation`, !LANJUT_RE.test(t));
+check('"ya" alone counts only after a cut-off answer', YA_RE.test('ya') && YA_RE.test('Baik.') && !YA_RE.test('ya, tapi bagaimana dengan PHK?'));
+check('joining adds a space between words', sambung('dan besarnya', 'dihitung dari') === 'dan besarnya dihitung dari');
+check('joining keeps punctuation tight', sambung('masa kerja', '. Lalu') === 'masa kerja. Lalu');
+check('joining keeps an existing space or newline', sambung('besarnya ', 'dihitung') === 'besarnya dihitung' && sambung('akhir.\n', 'Baru') === 'akhir.\nBaru');
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

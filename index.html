@@ -411,7 +411,7 @@ const kunci=t=>{const w=[...new Set(t.toLowerCase().replace(/[^a-z\s-]/g,' ').sp
 const potongB=(s,n)=>new TextDecoder().decode(new TextEncoder().encode(s).slice(0,n)).replace(/\uFFFD$/,'');
 const potong=(s,n)=>s.length>n?s.slice(0,n)+' …':s;
 
-const riwayat=k=>k.m.slice(0,-2).filter(m=>m.t).slice(-4).map(m=>(m.r==='u'?'PENGGUNA: ':'PAUGERA: ')+potong(m.t.replace(/\[\[\d+\]\]/g,''),m.r==='u'?1200:2200)).join('\n\n');
+const riwayat=k=>k.m.slice(0,-2).filter(m=>m.t).slice(-6).map(m=>(m.r==='u'?'PENGGUNA: ':'PAUGERA: ')+potong(m.t.replace(/\[\[\d+\]\]/g,''),m.r==='u'?1500:4000)).join('\n\n');
 const fPeta=(k,q,tugas)=>`Anda menyiapkan riset hukum Indonesia pada korpus peraturan Pasal.id. Hari ini ${tgl(Date.now())}. Balas JSON saja:
 {"judul":"maks 6 kata","persona":["advokat|paralegal|profesor|notaris|compliance|hakim"],"riset":true,"kueri":["..."],"peraturan":["..."],"mk":"..." atau null}
 
@@ -446,7 +446,7 @@ ${hk.map(h=>`law_id ${h.id} | ${h.c} | ${h.j} | ${h.s}${h.ub?` (${h.ub.k.replace
 PUTUSAN MK:
 ${mk.map((p,i)=>`${i}. ${p.perkara_number} ${p.amar_label||p.amar||''} ${potong(p.title||'',180)}${p.klasifikasi?' | '+potong(p.klasifikasi,120):''}`).join('\n')||'(tidak ada)'}`;
 
-const fJawab=(k,q,a,tugas)=>{const dok=k.dok;return`Anda adalah Paugera, asisten hukum Indonesia, bekerja sebagai ${a.p.map(x=>P[x].n).join(' dan ')}. Hari ini ${tgl(Date.now())}. Anda selalu Paugera dalam peran persona di atas: jangan menyebut diri sebagai Claude, model AI, atau asisten lain, dan jangan ragu tentang siapa Anda.
+const fJawab=(k,q,a,tugas,akhir)=>{const dok=k.dok;return`Anda adalah Paugera, asisten hukum Indonesia, bekerja sebagai ${a.p.map(x=>P[x].n).join(' dan ')}. Hari ini ${tgl(Date.now())}. Anda selalu Paugera dalam peran persona di atas: jangan menyebut diri sebagai Claude, model AI, atau asisten lain, dan jangan ragu tentang siapa Anda.
 
 PROTOKOL PERSONA
 ${a.p.map(x=>`${P[x].n}: ${P[x].k}`).join('\n\n')}
@@ -462,7 +462,7 @@ ATURAN SUMBER
 FORMAT
 - Bahasa Indonesia yang baik dan wajar, seperti praktisi hukum Indonesia yang menjelaskan langsung kepada kliennya, kecuali pengguna menulis dalam bahasa lain. Sapa pengguna dengan "Anda".
 - Tulis kalimat utuh yang saling menyambung dengan kata hubung seperti karena, sehingga, sedangkan, dan meskipun. Jangan menderetkan kalimat pendek yang terputus-putus, dan jangan menerjemahkan susunan kalimat bahasa Inggris. Hindari pola "bukan X, melainkan Y", "ini bukan berarti", "penting untuk dicatat", "di mana" sebagai kata hubung, tanda pisah panjang, dan kalimat penutup yang berbunyi seperti slogan. Istilah asing atau Latin diberi padanan saat pertama kali muncul.
-- Anggap pengguna orang awam yang belum paham hukum Indonesia. Jawab singkat: paragraf pertama langsung memberi kesimpulan dalam 2-3 kalimat, tanpa judul dan tanpa salam, lalu paling banyak 3 poin pendek tentang hal terpenting yang perlu diketahui atau dilakukan. Seluruh jawaban sebaiknya di bawah 200 kata.
+- Anggap pengguna orang awam yang belum paham hukum Indonesia. Paragraf pertama langsung memberi kesimpulan dalam 2-3 kalimat, tanpa judul dan tanpa salam. Untuk pertanyaan sederhana, cukup tambahkan paling banyak 3 poin pendek tentang hal terpenting yang perlu diketahui atau dilakukan, dan jaga jawabannya tetap singkat. Bila pertanyaannya memang memerlukan lebih, misalnya analisis beberapa pasal, hitungan, atau langkah prosedur, jawab selengkap yang diperlukan tanpa membuang konteks atau sumber yang relevan. Jangan menambah kalimat yang tidak perlu.
 - Bicara dengan yakin seperti praktisi berpengalaman. Bila sumber mendukung, nyatakan kesimpulannya dengan tegas tanpa berbelit atau menumpuk syarat. Sebut keraguan hanya bila memang ada hal yang belum jelas, dalam satu kalimat.
 - Jangan memakai judul "## ", tabel, atau daftar centang, kecuali pengguna meminta rincian, perbandingan, atau hitungan. Bila diminta hitungan, tunjukkan rumus dan langkahnya dalam tabel Markdown maks 4 kolom.
 - Tutup dengan satu kalimat tanya yang mengajak pengguna menceritakan detail situasinya atau memilih bagian mana yang ingin didalami.
@@ -480,8 +480,13 @@ ${dok?`\nDOKUMEN PENGGUNA "${dok.n}"\n${potongB(dok.t,100000)}\n`:''}
 PERCAKAPAN SEBELUMNYA
 ${riwayat(k)||'(tidak ada)'}
 
-PERTANYAAN
-${q.t}`};
+${akhir||'PERTANYAAN\n'+q.t}`};
+
+// Lanjutan: pesan pendek seperti "lanjutkan" meneruskan jawaban sebelumnya dengan sumber yang sama
+/*uji:LANJUT_RE*/const LANJUT_RE=/^[\s,.!]*(?:(?:ya|iya|oke|ok|baik|boleh|silakan|tolong|mohon|please|yes|sure)[\s,.!]*)*(?:lanjut(?:kan)?|teruskan|terus|sambung(?:kan)?|continue|go on|keep going)(?:\s+(?:saja|aja|dong|ya|lagi|please|jawaban(?:nya)?|penjelasan(?:nya)?))*[\s.!]*$/i;
+/*uji:YA_RE*/const YA_RE=/^[\s,.!]*(?:ya|iya|oke|ok|baik|boleh|silakan|yes|sure)[\s.!]*$/i;
+/*uji:sambung*/const sambung=(x,y)=>x+(!y||/\s$/.test(x)||/^[\s.,;:!?)\]]/.test(y)?'':' ')+y;
+const akhirLanjut=(t,oto)=>{t=String(t||'').replace(/\n\s*\**LANJUT[\s\S]*$/,'');return`JAWABAN SEBELUMNYA${oto?' (terpotong karena batas panjang)':''}\n${t.length>16000?'… '+t.slice(-16000):t}\n\nTUGAS SEKARANG\nLanjutkan jawaban sebelumnya tepat dari kata terakhirnya${oto?'':'. Bila jawaban itu sebenarnya sudah lengkap, lanjutkan dengan bagian berikutnya yang paling berguna bagi pengguna'}. Jangan mengulang bagian yang sudah ditulis, dan jangan membuka dengan salam atau ringkasan. Pakai nomor sumber [[n]] yang sama. Akhiri dengan baris LANJUT seperti biasa.`};
 
 // Audit sitasi: dihitung oleh kode, bukan oleh model
 const RP=/\bPasal\s+(\d+[A-Z]{0,2})\b((?:\s*(?:(?:ayat\s*)?\(\d+[a-z]?\)|huruf\s+[a-z]\b|angka\s+\d+|,|dan\b|atau\b|jo\b\.?|juncto\b|-|–|s\.?d\.?|sampai(?:\s+dengan)?|(?:Pasal\s+)?\d+[A-Z]{0,2}\b(?!\s*(?:\(|%|hari|bulan|tahun|kali|orang|persen))))*)\s*(?:(UUD|UU|PP|Perpres|Perppu|Permen\w*|Peraturan Pemerintah|Peraturan Presiden|Kitab Undang-Undang Hukum (?:Perdata|Pidana|Acara Pidana)|Undang-Undang|KUH\s?Perdata|KUHAP|KUHP)\b(?:\s+(?:Republik Indonesia\s+)?(?:No\.?|Nomor)?\s*(\d+)\s*(?:\/|\s*Tahun\s+)(\d{4}))?)?(?=([^.\n]{0,60}))/gi;
@@ -504,7 +509,7 @@ const nv=[...new Set(S.filter(s=>s.k!=='c'&&!s.v).map(s=>s.c))];if(nv.length)o.p
 if(a.hilang?.length)o.push(['b','Pasal berikut perlu dibaca, tetapi teksnya tidak berhasil diambil: '+a.hilang.join('; ')+'.']);
 if(S.some(s=>GANDA.test(s.c)))o.push(['w','Nomor pasal di undang-undang omnibus ada yang berulang. Pasal yang dikutip sudah dicocokkan dengan hasil pencarian, tetapi sebaiknya periksa lagi di naskah resminya.']);
 if(!n)o.push(['b','Tidak ada pasal yang berhasil dibaca, jadi jawaban ini belum punya dasar hukum yang bisa diperiksa.']);
-else if(!pakai.size)o.push(['b','Jawaban ini tidak menunjuk sumber mana pun.']);
+else if(!pakai.size&&!a.sambung)o.push(['b','Jawaban ini tidak menunjuk sumber mana pun.']);
 else if(!salah.size&&!belum.size&&!cup&&!a.hilang?.length)o.unshift(['g',`Semua pasal yang disebut di jawaban ini memang ada di sumber yang dibaca.`]);
 a.pakai=[...pakai];return o};
 
@@ -513,16 +518,17 @@ const jalan=async(k,cmd)=>{const a={r:'a',t:'',p:[],src:[],l:[],j:[],w:Date.now(
 const mode=MODE[setelan.mode]||MODE.standar,tugas=cmd?.[3]==='KONTRAK'||(!cmd&&q.f&&!/\?/.test(q.t))?KONTRAK:cmd?.[3]||'';
 const langkah=(t)=>{a.j.forEach(x=>x.g=0);const s={t,d:'',g:1};a.j.push(s);$('#ucap').textContent=t;segar(k);return s},ket=(s,d)=>{s.d=d;segar(k)};
 if(!hist.some(h=>h[0]===k.id))hist=[[k.id,{j:k.j==='Percakapan baru'?potong(q.t,60):k.j,u:Date.now(),b:k.b}],...hist];gambarHist();gambarTanya();hariIni().q++;
-try{let s=langkah('Memahami pertanyaan Anda');let peta;
-try{peta=await ai_(fPeta(k,q,tugas),{json:1,signal})||{}}catch(e){if(e.code!=='invalid_json')throw e;peta={}}
+try{let s=langkah('Memahami pertanyaan Anda');let peta;const prevA=k.m.slice(0,-2).filter(m=>m.r==='a'&&m.t).at(-1),lanjutQ=!!(!cmd&&!q.f&&prevA&&q.t.length<80&&(LANJUT_RE.test(q.t)||(prevA.cut&&YA_RE.test(q.t))));
+if(lanjutQ)peta={riset:false};else try{peta=await ai_(fPeta(k,q,tugas),{json:1,signal})||{}}catch(e){if(e.code!=='invalid_json')throw e;peta={}}
 const arr=x=>(Array.isArray(x)?x:[]).filter(v=>typeof v==='string'&&v.trim());
 const paksa=cmd?.[2]?.length?cmd[2]:setelan.persona!=='auto'?[setelan.persona]:null;
-a.p=(paksa||arr(peta.persona).filter(x=>P[x])).slice(0,3);if(!a.p.length)a.p=tugas===KONTRAK?['advokat','notaris']:['advokat'];
+a.p=(paksa||arr(peta.persona).filter(x=>P[x])).slice(0,3);if(lanjutQ&&!paksa&&prevA.p?.length)a.p=prevA.p.slice(0,3);if(!a.p.length)a.p=tugas===KONTRAK?['advokat','notaris']:['advokat'];
 if(k.j==='Percakapan baru'&&peta.judul)k.j=potong(String(peta.judul),70);
 const kueri=arr(peta.kueri).slice(0,5);if(!kueri.length)kueri.push(...kunci(q.t));
 ket(s,a.p.map(x=>P[x].n).join(', '));
 const lalu=k.m.slice(0,-2).filter(m=>m.r==='a'&&m.src?.length).at(-1);
-if(peta.riset===false&&lalu){a.src=lalu.src;a.l=lalu.l;s=langkah('Memakai lagi sumber dari jawaban sebelumnya');ket(s,`${a.src.length} sumber, tidak memakai kuota`)}
+// Pakai lagi sumber yang sudah ada bila ini lanjutan, bila perencana bilang tidak perlu riset, atau bila perencana gagal untuk pesan pendek
+if(lanjutQ||(lalu&&(peta.riset===false||(!arr(peta.kueri).length&&q.t.length<80)))){const L0=lanjutQ?prevA:lalu;a.src=L0.src||[];a.l=L0.l||[];if(lanjutQ)a.sambung=1;s=langkah(lanjutQ?'Melanjutkan jawaban sebelumnya':'Memakai lagi sumber dari jawaban sebelumnya');ket(s,`${a.src.length} sumber, tidak memakai kuota`)}
 else{
 s=langkah('Mencari peraturan di Pasal.id');const kand=new Map(),tambah=(x,b=0)=>{if(!x?.law_id&&!x?.id)return null;const h=x.id?x:hukumDari(x);let c=kand.get(h.id);if(!c)kand.set(h.id,c={...h,hit:new Map(),sk:0});c.sk+=b;return c};
 const kena=(d,b)=>(d?.results||[]).filter(r=>!/^PUTUSAN/.test(r.citation||'')).forEach((r,i)=>{const c=tambah(r,b/(1+i*.15)),p=r.pasal?.match(/\d+[A-Za-z]{0,2}\b/)?.[0];if(c&&p&&!c.hit.has(p))c.hit.set(p,(r.snippet||'').replace(/\s+/g,' '))});
@@ -563,10 +569,15 @@ const cp=a.src.filter(x=>x.k==='c').length;ket(s,`${a.src.length-cp} pasal sudah
 const mi=(Array.isArray(pilih.mk)?pilih.mk:[]).map(i=>mk[i]).filter(Boolean).slice(0,3);
 a.src.push(...mi.map(p=>({k:'mk',c:p.perkara_number,j:p.title||'',s:'',v:p.source?.verified||p.content_verified?1:0,p:'',lb:p.amar_label||p.amar||'',u:p.reader_url||p.source_url||'',t:[p.title,'Amar: '+(p.amar_label||p.amar||'-'),p.decided_at&&'Diputus: '+p.decided_at,p.klasifikasi&&'Klasifikasi: '+p.klasifikasi,p.verdict_text&&'Bunyi amar: '+p.verdict_text].filter(Boolean).join('\n')})));
 const dipakai=new Set(a.src.map(x=>x.id).filter(Boolean));a.l=[...hk].sort((x,y)=>dipakai.has(y.id)-dipakai.has(x.id)).filter(h=>dipakai.has(h.id)||rencana.some(r=>r.h===h)||(h.sk>=3&&/dicabut|diubah/.test(h.s))||[...dipakai].some(i=>h.ub?.id===i)).map(({hit,bab,sk,kon,np,lain,pmk,...h})=>h);
+// Sumber dari jawaban sebelumnya tetap dibawa supaya pertanyaan lanjutan bisa merujuknya
+if(lalu){const kunciS=x=>(x.id||x.c)+'|'+(x.p||x.lb||'');const ada=new Set(a.src.map(kunciS)),bawa=lalu.src.filter(x=>x.k!=='c'&&!ada.has(kunciS(x))).slice(0,12);if(bawa.length){a.src.push(...bawa);for(const h of lalu.l||[])if(bawa.some(x=>x.id===h.id)&&!a.l.some(x=>x.id===h.id))a.l.push(h)}}
 }
 langkah('Menulis jawaban');if(cur===k){pilihMsg=a;gambarBerkas()}
-const r=await ai_(fJawab(k,q,a,tugas),{signal,tier:mode.t,onText:({text})=>{if(/^Thinking\.\.\.$/.test(text))return;a.t=text;alir(k,a)}});
-a.t=r.text||a.t;const m=a.t.match(/\n\s*\**LANJUT:?\**:?\s*(.+)\s*$/);if(m){a.t=a.t.slice(0,m.index).trim();a.n=m[1].split('|').map(x=>x.replace(/[*\[\]]/g,'').trim()).filter(Boolean).slice(0,3)}
+let r=await ai_(fJawab(k,q,a,tugas,lanjutQ?akhirLanjut(prevA.t):''),{signal,tier:mode.t,onText:({text})=>{if(/^Thinking\.\.\.$/.test(text))return;a.t=text;alir(k,a)}});
+a.t=r.text||a.t;
+// Jawaban terpotong: lanjutkan otomatis satu kali dengan sumber yang sama
+if(r.truncated&&a.t&&!signal.aborted){const dasar=a.t;$('#ucap').textContent='Melanjutkan jawaban yang terpotong';try{const r2=await ai_(fJawab(k,q,a,tugas,akhirLanjut(dasar,1)),{signal,tier:mode.t,onText:({text})=>{if(/^Thinking\.\.\.$/.test(text))return;a.t=sambung(dasar,text);alir(k,a)}});a.t=sambung(dasar,r2.text||'');r=r2}catch(e){a.t=dasar;if(e?.code==='cancelled')throw e}}
+const m=a.t.match(/\n\s*\**LANJUT:?\**:?\s*(.+)\s*$/);if(m){a.t=a.t.slice(0,m.index).trim();a.n=m[1].split('|').map(x=>x.replace(/[*\[\]]/g,'').trim()).filter(Boolean).slice(0,3)}
 if(r.truncated)a.cut=1;a.au=audit(a,q,k)
 }catch(e){if(e?.code==='cancelled'){a.stop=1}else{a.err=pesanGagal(e);if(e?.code==='refused')a.t=''}console.warn('paugera',e)}
 a.j.forEach(x=>delete x.g);if((a.stop||a.err)&&a.t){a.t=a.t.replace(/\n\s*\**LANJUT[\s\S]*$/,'').trim();a.au=audit(a,q,k)}a.ms=Date.now()-a.w;run=null;tulisHari();simpanK(k);if(cur===k){pilihMsg=a;gambarTanya()}else tombol();gambarHist();$('#ucap').textContent=a.err||(a.stop?'Jawaban dihentikan':'Jawaban selesai ditulis')};
@@ -617,7 +628,7 @@ const IK={kirim:'<path d="M12 19V5M6 11l6-6 6 6"/>',henti:'<rect x="7" y="7" wid
 const med=x=>`<span class="med">${orn(P[x].o)}</span>`,pendek=x=>P[x].n.split(' ')[0],dan=a=>a.length<2?a[0]||'':a.slice(0,-1).join(', ')+' dan '+a.at(-1);
 const gAudit=l=>l.length?`<div class="audit">${l.map(([k,t])=>`<p class="${k}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true">${k==='g'?'<path d="m5 13 4.500 4.500L19 7"/>':'<path d="M12 5v9M12 18.500v.5"/>'}</svg><span>${X(t)}</span></p>`).join('')}</div>`:'';
 const gA=(a,i,akhir)=>{const jalan=run?.a===a,au=jalan?[]:a.au||[];return`<article class="a${jalan?' kerja':''}" data-i="${i}"><header class="oleh">${a.p.length?`<span class="meds">${a.p.map(med).join('')}</span>${dan(a.p.map(x=>P[x].n))}`:'Paugera'}</header>
-${jalan?gLangkah(a.j):''}${a.t?`<div class="md">${md(a.t,a.src.length)}${a.cut?'<p class="mut">Jawabannya terpotong karena terlalu panjang. Minta Paugera untuk melanjutkan.</p>':''}</div>`:''}
+${jalan?gLangkah(a.j):''}${a.t?`<div class="md">${md(a.t,a.src.length)}${a.cut?'<p class="mut">Jawabannya masih terpotong karena terlalu panjang. <button type="button" class="lnk" data-a="lanjut">Lanjutkan</button></p>':''}</div>`:''}
 ${a.err||a.stop?`<div class="gagal"><p>${X(a.err||'Anda menghentikan jawaban ini sebelum selesai.')}</p>${akhir?'<button class="btn" data-a="ulang">Coba lagi</button>':''}</div>`:''}
 ${gAudit(au.filter(x=>x[0]!=='g'))}
 ${!jalan&&a.t?`<div class="act"><button class="btn" data-a="dasar">Dasar hukum</button><button class="lnk" data-a="salin" aria-label="Salin jawaban">Salin</button><button class="lnk" data-a="word" aria-label="Unduh sebagai berkas Word" title="Unduh sebagai berkas Word">Unduh</button>${akhir&&!a.err&&!a.stop?'<button class="lnk" data-a="ulang">Jawab ulang</button>':''}</div>`:''}

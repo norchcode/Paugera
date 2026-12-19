@@ -89,7 +89,7 @@ const LLM_ENV = {
   modelQuick: env('LLM_MODEL_QUICK') || env('LLM_MODEL'),
   modelComplex: env('LLM_MODEL_COMPLEX') || env('LLM_MODEL'),
 };
-const MAX_TOKENS = parseInt(env('LLM_MAX_TOKENS'), 10) > 0 ? parseInt(env('LLM_MAX_TOKENS'), 10) : 4096;
+const MAX_TOKENS = parseInt(env('LLM_MAX_TOKENS'), 10) > 0 ? parseInt(env('LLM_MAX_TOKENS'), 10) : 8192;
 const MAX_TOKENS_PARAM = env('LLM_MAX_TOKENS_PARAM') || 'max_tokens';
 const PASAL_TOKEN = env('PASAL_TOKEN');
 const PASAL_MCP_URL = env('PASAL_MCP_URL') || 'https://mcp.pasal.id/mcp';

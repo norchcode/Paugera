@@ -196,7 +196,7 @@ default. Variables already set in your shell environment win over `.env`.
 | `LLM_MODEL` | (empty) | Main model. **Required.** |
 | `LLM_MODEL_QUICK` | `LLM_MODEL` | Model for short planning steps. |
 | `LLM_MODEL_COMPLEX` | `LLM_MODEL` | Model for "Mendalam" mode. |
-| `LLM_MAX_TOKENS` | `4096` | Maximum output tokens per request. |
+| `LLM_MAX_TOKENS` | `8192` | Maximum output tokens per request. If an answer still hits it, the app continues it once by itself and then offers a "Lanjutkan" button. Lower it if your provider or model caps output tokens lower. |
 | `LLM_MAX_TOKENS_PARAM` | `max_tokens` | Name of the output-limit parameter for OpenAI-compatible APIs. Use `max_completion_tokens` for newer OpenAI models. |
 | `PASAL_TOKEN` | (empty) | Pasal.id personal access token. Needed for search and reading, here or in Pengaturan. |
 | `PASAL_MCP_URL` | `https://mcp.pasal.id/mcp` | Pasal.id MCP endpoint (Streamable HTTP). |
