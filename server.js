@@ -93,6 +93,11 @@ const LLM_ENV = {
 const HEARTBEAT_MS = parseInt(env('LLM_HEARTBEAT_MS'), 10) > 0 ? parseInt(env('LLM_HEARTBEAT_MS'), 10) : 15000;
 const MAX_TOKENS = parseInt(env('LLM_MAX_TOKENS'), 10) > 0 ? parseInt(env('LLM_MAX_TOKENS'), 10) : 8192;
 const MAX_TOKENS_PARAM = env('LLM_MAX_TOKENS_PARAM') || 'max_tokens';
+// Peran pesan sistem pada API kompatibel OpenAI: "system" (bawaan), "developer", atau
+// "user" untuk model yang tidak mengenal pesan sistem (aturannya digabung di depan pesan pengguna).
+const SYSTEM_ROLE = ['developer', 'user'].includes(env('LLM_SYSTEM_ROLE').toLowerCase())
+  ? env('LLM_SYSTEM_ROLE').toLowerCase()
+  : 'system';
 const PASAL_TOKEN = env('PASAL_TOKEN');
 const PASAL_MCP_URL = env('PASAL_MCP_URL') || 'https://mcp.pasal.id/mcp';
 const PORT = parseInt(env('PORT'), 10) || 8787;
@@ -327,8 +332,11 @@ function pickModel(c, tier) {
   return c.model;
 }
 
-function buildLlmRequest(c, model, prompt, stream) {
-  const messages = [{ role: 'user', content: prompt }];
+// Aturan aplikasi (system) dikirim terpisah dari teks pengguna (prompt), supaya model
+// bisa membedakan aturan Paugera dari teks yang ditulis atau ditempel orang lain.
+function buildLlmRequest(c, model, system, prompt, stream, role) {
+  const gabung = system && c.provider !== 'anthropic' && role === 'user';
+  const messages = [{ role: 'user', content: gabung ? `${system}\n\n${prompt}` : prompt }];
   if (c.provider === 'anthropic') {
     const url = /\/v1$/.test(c.baseUrl) ? `${c.baseUrl}/messages` : `${c.baseUrl}/v1/messages`;
     const headers = {
@@ -336,13 +344,22 @@ function buildLlmRequest(c, model, prompt, stream) {
       'anthropic-version': '2023-06-01',
     };
     if (c.apiKey) headers['x-api-key'] = c.apiKey;
-    return { url, headers, body: { model, max_tokens: MAX_TOKENS, messages, stream } };
+    return { url, headers, body: { model, max_tokens: MAX_TOKENS, ...(system ? { system } : {}), messages, stream } };
   }
+  if (system && !gabung) messages.unshift({ role, content: system });
   const headers = { 'Content-Type': 'application/json' };
   if (c.apiKey) headers.Authorization = `Bearer ${c.apiKey}`;
   const body = { model, messages, stream };
   body[MAX_TOKENS_PARAM] = MAX_TOKENS;
   return { url: `${c.baseUrl}/chat/completions`, headers, body };
+}
+
+// Sebagian model menolak pesan sistem ("System role not supported", "Developer instruction is not enabled").
+function systemRoleRejected(status, text) {
+  return (
+    (status === 400 || status === 422) &&
+    /\b(system|developer)\b.{0,40}\b(role|message|instruction|prompt)s?\b.{0,60}\b(not|unsupported|only|invalid)\b/i.test(upstreamMessage(text))
+  );
 }
 
 function llmHttpError(status, text, secrets) {
@@ -372,6 +389,10 @@ async function handleLlm(req, res, body) {
   if (typeof prompt !== 'string' || !prompt.trim()) {
     throw new ApiError(400, 'bad_request', 'Field "prompt" wajib diisi (string).');
   }
+  if (body.system !== undefined && typeof body.system !== 'string') {
+    throw new ApiError(400, 'bad_request', 'Field "system" harus berupa string.');
+  }
+  const system = (body.system || '').trim();
   const tier = ['quick', 'complex'].includes(body.tier) ? body.tier : 'default';
   const stream = body.stream === true;
   const c = resolveLlmConfig(body.config);
@@ -380,7 +401,6 @@ async function handleLlm(req, res, body) {
   }
   const model = pickModel(c, tier);
   const secrets = [c.apiKey];
-  const r = buildLlmRequest(c, model, prompt, stream);
 
   // Batalkan permintaan upstream bila browser memutus koneksi.
   const ac = new AbortController();
@@ -389,25 +409,28 @@ async function handleLlm(req, res, body) {
   });
 
   let up;
-  try {
-    up = await fetch(r.url, {
-      method: 'POST',
-      headers: r.headers,
-      body: JSON.stringify(r.body),
-      signal: ac.signal,
-    });
-  } catch (e) {
-    if (ac.signal.aborted) return;
-    throw new ApiError(502, 'upstream', 'Tidak bisa menghubungi penyedia LLM. Periksa base URL dan koneksi.');
-  }
-
-  if (!up.ok) {
+  for (let role = SYSTEM_ROLE; ; role = 'user') {
+    const r = buildLlmRequest(c, model, system, prompt, stream, role);
+    try {
+      up = await fetch(r.url, {
+        method: 'POST',
+        headers: r.headers,
+        body: JSON.stringify(r.body),
+        signal: ac.signal,
+      });
+    } catch (e) {
+      if (ac.signal.aborted) return;
+      throw new ApiError(502, 'upstream', 'Tidak bisa menghubungi penyedia LLM. Periksa base URL dan koneksi.');
+    }
+    if (up.ok) break;
     let text = '';
     try {
       text = await up.text();
     } catch {
       /* abaikan */
     }
+    // Ulangi sekali dengan aturan digabung ke pesan pengguna bila model tidak mengenal pesan sistem.
+    if (system && role !== 'user' && c.provider !== 'anthropic' && systemRoleRejected(up.status, text)) continue;
     throw llmHttpError(up.status, text, secrets);
   }
 
@@ -794,6 +817,7 @@ async function route(req, res) {
       provider: LLM_ENV.provider,
       model: LLM_ENV.model || null,
       browserSettings: ALLOW_BROWSER_SETTINGS,
+      system: true, // server ini menerima field "system" di /api/llm
     });
     return;
   }

@@ -77,6 +77,11 @@ async function openaiHandler(req, res) {
     res.writeHead(429, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ error: { message: 'Rate limit reached' } }));
   }
+  if (body.model === 'no-system-model' && body.messages.some((m) => m.role !== 'user')) {
+    openaiState.rejected = (openaiState.rejected || 0) + 1;
+    res.writeHead(400, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ error: { message: 'System role not supported' } }));
+  }
   const prompt = body.messages[0].content;
   const long = prompt === 'LONG';
 
@@ -395,6 +400,7 @@ async function main() {
     LLM_MAX_TOKENS: '1234',
     LLM_MAX_TOKENS_PARAM: 'max_tokens',
     LLM_HEARTBEAT_MS: '50',
+    LLM_SYSTEM_ROLE: '',
     PASAL_TOKEN: 'good-token',
     PASAL_MCP_URL: mcpUrl,
     ALLOW_BROWSER_SETTINGS: 'true',
@@ -404,6 +410,7 @@ async function main() {
     ...baseEnv,
     LLM_API_KEY: '',
     LLM_MAX_TOKENS_PARAM: 'max_completion_tokens',
+    LLM_SYSTEM_ROLE: 'developer',
     PASAL_TOKEN: '',
     ALLOW_BROWSER_SETTINGS: 'false',
   });
@@ -471,6 +478,21 @@ async function main() {
         openaiState.last.messages[0].role === 'user',
       openaiState.last
     );
+    // --- pesan sistem terpisah dari teks pengguna ---
+    const pesan = () => openaiState.last.messages.map((m) => m.role + ':' + m.content).join(' | ');
+    r = await request(a, 'POST', '/api/llm', { body: { system: 'ATURAN', prompt: 'TEKS' } });
+    check('openai: system goes in its own message', r.status === 200 && pesan() === 'system:ATURAN | user:TEKS', pesan());
+    openaiState.rejected = 0;
+    r = await request(a, 'POST', '/api/llm', { body: { system: 'ATURAN', prompt: 'TEKS', config: { model: 'no-system-model' } } });
+    check('model without a system role: retried once with the rules in front', r.status === 200 && openaiState.rejected === 1 && pesan() === 'user:ATURAN\n\nTEKS', pesan());
+    r = await request(a, 'POST', '/api/llm', { body: { system: 'ATURAN', prompt: 'TEKS', stream: true, config: { model: 'no-system-model' } } });
+    check('same retry while streaming', r.status === 200 && sseData(r.text).some((e) => e.done), r.text);
+    r = await request(a, 'POST', '/api/llm', { body: { system: ['x'], prompt: 'TEKS' } });
+    check('system must be a string', r.status === 400 && r.json.error.code === 'bad_request', r.json);
+    r = await request(B.port, 'POST', '/api/llm', { body: { system: 'ATURAN', prompt: 'TEKS' } });
+    check('LLM_SYSTEM_ROLE=developer is honoured', pesan() === 'developer:ATURAN | user:TEKS', pesan());
+    r = await request(a, 'GET', '/api/status');
+    check('status tells the page that system is supported', r.json.system === true, r.json);
     r = await request(a, 'POST', '/api/llm', { body: { prompt: 'x', tier: 'quick' } });
     check('tier quick -> LLM_MODEL_QUICK', r.json.text === 'Halo dari gpt-quick', r.json);
     r = await request(a, 'POST', '/api/llm', { body: { prompt: 'x', tier: 'complex' } });
@@ -549,6 +571,8 @@ async function main() {
         anthropicState.last.model === 'claude-test',
       anthropicState.last
     );
+    r = await request(a, 'POST', '/api/llm', { body: { system: 'ATURAN', prompt: 'TEKS', config: antCfg } });
+    check('anthropic: system goes in the top-level system field', anthropicState.last.system === 'ATURAN' && anthropicState.last.messages.length === 1 && anthropicState.last.messages[0].content === 'TEKS', anthropicState.last);
     r = await request(a, 'POST', '/api/llm', { body: { prompt: 'Halo', tier: 'quick', config: antCfg } });
     check('anthropic modelQuick override', r.json.text === 'Halo dari claude-quick', r.json);
     r = await request(a, 'POST', '/api/llm', { body: { prompt: 'Halo', stream: true, config: antCfg } });

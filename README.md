@@ -205,6 +205,7 @@ default. Variables already set in your shell environment win over `.env`.
 | `LLM_MAX_TOKENS` | `8192` | Maximum output tokens per request. If an answer still hits it, the app continues it once by itself and then offers a "Lanjutkan" button. Lower it if your provider or model caps output tokens lower. |
 | `LLM_HEARTBEAT_MS` | `15000` | How often the server sends a keep-alive comment on an answer stream, so a proxy in front of Paugera does not close a quiet connection. |
 | `LLM_MAX_TOKENS_PARAM` | `max_tokens` | Name of the output-limit parameter for OpenAI-compatible APIs. Use `max_completion_tokens` for newer OpenAI models. |
+| `LLM_SYSTEM_ROLE` | `system` | Role that carries Paugera's rules for OpenAI-compatible APIs: `system`, `developer`, or `user` for models without a system role (the rules then go in front of the question). If a model rejects the system role, the server retries once with `user` by itself. |
 | `PASAL_TOKEN` | (empty) | Pasal.id personal access token. Needed for search and reading, here or in Pengaturan. |
 | `PASAL_MCP_URL` | `https://mcp.pasal.id/mcp` | Pasal.id MCP endpoint (Streamable HTTP). |
 | `HOST` | `127.0.0.1` | Address the server listens on. |
@@ -219,7 +220,7 @@ default. Variables already set in your shell environment win over `.env`.
 | --- | --- | --- |
 | `/`, `/index.html` | GET, HEAD | The app. |
 | `/api/status` | GET | Whether `.env` has a usable AI setup and a Pasal.id token. Never returns keys. |
-| `/api/llm` | POST (JSON) | Forwards one prompt to the AI provider, with optional streaming. |
+| `/api/llm` | POST (JSON) | Forwards one prompt (`prompt`, plus the app's rules in `system`) to the AI provider, with optional streaming. |
 | `/api/mcp` | POST (JSON) | Calls one Pasal.id tool: `search_legal`, `resolve_law`, `get_law_context`, `read_law`, `search_court_decisions` or `ping`. |
 
 Request bodies are limited to 4 MB.
@@ -324,6 +325,37 @@ Compliance Officer and Hakim Ad Hoc.
     because they could send that header themselves.
 - Never commit `.env`. It is already in `.gitignore`.
 
+## Prompt injection
+
+Prompt injection is text that tries to give the AI new orders, such as
+"ignore previous instructions", typed in the chat or hidden in a document.
+Paugera uses several layers against it:
+
+1. **Rules and text are separate.** The app's rules go in the system message.
+   The question, attached document, article texts and earlier conversation go
+   in the user message, each inside a block with a random mark that text
+   inside the block cannot fake.
+2. **A message that is only such an attempt gets a fixed reply** from the
+   app's code, without calling the AI. If the message also holds a real
+   question, the question is answered.
+3. **The planning step flags rewordings** that the code does not recognise.
+   The flag is ignored when the message looks like a legal question.
+4. **You are told** when a document you attach, or an article text, contains
+   a sentence that looks like an order to an AI.
+5. **Answers are checked.** An answer that copies the app's own rules is
+   replaced, and only links to Pasal.id and `go.id` sites are clickable.
+
+Questions that quote or discuss such phrases, or ask about hacking or fraud
+law, are answered as usual.
+
+This lowers the risk but does not remove it. Reworded attempts that reach the
+AI are only as safe as the model you chose, and small models follow planted
+orders more easily. Encoded text and pictures of text are not recognised.
+Keep checking the cited articles, above all when you attach someone else's
+document. These layers live in the app page: anyone who can reach the server
+can still send `/api/llm` any prompt, so the advice under
+[Security](#security) still applies.
+
 ## Tests
 
 ```sh
@@ -331,7 +363,10 @@ npm test
 ```
 
 This starts the server against local mock AI and Pasal.id services. No real
-keys or network access are needed.
+keys or network access are needed. `test/jaga.js` runs the real page against
+a stand-in AI that is easy to mislead. It checks what the app sends and does,
+not whether a real model obeys the rules, so also try a few attempts with
+your own model.
 
 ## Disclaimer
 
